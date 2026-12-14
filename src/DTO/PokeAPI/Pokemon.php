@@ -15,7 +15,7 @@ class Pokemon
     private int $order;
     private int $weight;
     /**
-     * @var list<Ability> $abilities
+     * @var list<array<string, mixed>> $abilities
      */
     private array $abilities = [];
     /**
@@ -32,7 +32,7 @@ class Pokemon
     // PokemonTypePast[] $pastTypes
     private array $pastTypes = [];
     /**
-     * @var list<PokemonSprites> $sprites
+     * @var array<string, mixed> $sprites
      */
     private array $sprites = [];
     /**
@@ -131,7 +131,7 @@ class Pokemon
     }
 
     /**
-     * @return list<Ability>
+     * @return list<array<string, mixed>>
      */
     public function getAbilities(): array
     {
@@ -139,7 +139,7 @@ class Pokemon
     }
 
     /**
-     * @param list<Ability> $abilities
+     * @param list<array<string, mixed>> $abilities
      */
     public function setAbilities(array $abilities): self
     {
@@ -227,7 +227,7 @@ class Pokemon
     }
 
     /**
-     * @return list<PokemonSprites>
+     * @return array<string, mixed>
      */
     public function getSprites(): array
     {
@@ -235,7 +235,7 @@ class Pokemon
     }
 
     /**
-     * @param list<PokemonSprites> $sprites
+     * @param array<string, mixed> $sprites
      */
     public function setSprites(array $sprites): self
     {
