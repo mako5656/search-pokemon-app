@@ -18,6 +18,9 @@ jobs:
             - name: Install dependencies
               run: composer install --no-progress --no-interaction
 
+            - name: Build CSS and assets
+              run: composer assets:build
+
             - name: Run PHPUnit tests
               run: php vendor/bin/phpunit
 
