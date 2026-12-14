@@ -17,10 +17,31 @@ final readonly class SearchPokemonInput
     }
 
     /**
-     * @param array{name: ?string, type: ?PokemonTypeEnum, image: PokemonImageEnum} $data
+     * SearchPokemonType のフォームの値から作る。
+     *
+     * @throws \InvalidArgumentException フォームの値が SearchPokemonType の形でない場合
      */
-    public static function fromFormData(array $data): self
+    public static function fromFormData(mixed $data): self
     {
-        return new self($data['name'], $data['type'], $data['image']);
+        if (!is_array($data)) {
+            throw new \InvalidArgumentException('フォームの値が配列ではありません。');
+        }
+
+        $name = $data['name'] ?? null;
+        $type = $data['type'] ?? null;
+        $image = $data['image'] ?? null;
+        if (!is_string($name) && $name !== null) {
+            throw new \InvalidArgumentException('name は文字列か null です。');
+        }
+
+        if (!$type instanceof PokemonTypeEnum && $type !== null) {
+            throw new \InvalidArgumentException('type は PokemonTypeEnum か null です。');
+        }
+
+        if (!$image instanceof PokemonImageEnum) {
+            throw new \InvalidArgumentException('image は PokemonImageEnum です。');
+        }
+
+        return new self($name, $type, $image);
     }
 }

@@ -59,9 +59,9 @@ class SearchPokemonUseCase
         }
 
         $listInfoPokemon
-            ->addId($pokemon->getId())
-            ->addName($pokemon->getName())
-            ->addImage($this->getImagePokemon->getImageUrl($pokemon->getSprites(), $input->image))
-            ->addTypeColor($this->getTypePokemon->getTypeColor($pokemon->getTypes()));
+            ->addId($pokemon->id)
+            ->addName($pokemon->name)
+            ->addImage($this->getImagePokemon->getImageUrl($pokemon->sprites, $input->image))
+            ->addTypeColor($this->getTypePokemon->getTypeColor($pokemon->types));
     }
 }

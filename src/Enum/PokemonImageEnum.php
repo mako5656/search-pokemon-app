@@ -10,9 +10,4 @@ enum PokemonImageEnum: string
     case ドリームワールド = 'Dream-World';
     case ホーム = 'Home';
     case アートワーク = 'Official-Artwork';
-
-    public function getMethodSuffix(): string
-    {
-        return str_replace('-', '', $this->value);
-    }
 }

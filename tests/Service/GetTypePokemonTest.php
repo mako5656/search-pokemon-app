@@ -8,50 +8,23 @@ use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\PokemonType;
 use App\Service\GetTypePokemon;
 use PHPUnit\Framework\TestCase;
-use Prophecy\PhpUnit\ProphecyTrait;
 
 class GetTypePokemonTest extends TestCase
 {
-    use ProphecyTrait;
-
-    private array $data = [];
-
-    protected function setUp(): void
+    public function test_タイプの色を順に返す(): void
     {
-        $this->data =
-            [
-                [
-                    'slot' => 1,
-                    'type' => [
-                        'name' => 'fire',
-                        'url' => 'https://pokeapi.co/api/v2/type/10/',
-                    ],
-                ],
-                [
-                    'slot' => 2,
-                    'type' => [
-                        'name' => 'flying',
-                        'url' => 'https://pokeapi.co/api/v2/type/3/',
-                    ],
-                ],
-            ];
+        $types = [self::type(1, 'fire'), self::type(2, 'flying')];
+
+        $this->assertSame(['#EE8130', '#A98FF3'], (new GetTypePokemon())->getTypeColor($types));
     }
 
-    public function test_getTypeColor(): void
+    public function test_色が決まっていないタイプは既定の色を返す(): void
     {
-        $SUT = new GetTypePokemon();
-        $expected = ['#EE8130', '#A98FF3'];
-        $this->assertSame($expected, $SUT->getTypeColor($this->data));
+        $this->assertSame(['#68A090'], (new GetTypePokemon())->getTypeColor([self::type(1, 'stellar')]));
     }
 
-    public function test_getTypeName(): void
+    private static function type(int $slot, string $name): PokemonType
     {
-        $SUT = new GetTypePokemon();
-        $namedAPIResource = (new NamedAPIResource)
-            ->setName('flying');
-        $expected = (new PokemonType)
-            ->setType($namedAPIResource);
-        $this->assertSame($expected->getType()->getName(), $SUT->getTypeName($this->data)[1]->getType()->getName());
-
+        return new PokemonType($slot, new NamedAPIResource($name, 'https://pokeapi.co/api/v2/type/' . $name . '/'));
     }
 }

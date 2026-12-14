@@ -28,7 +28,11 @@
                 <div class="w-full sm:w-1/2 md:w-1/3 lg:w-1/4 xl:w-1/5 p-2">
                     <div class="bg-white rounded-lg shadow-lg">
                         <div class="p-4">
-                            <img src="{{ image[i] }}" alt="{{ name[i] }} Front Image"><br>
+                            {% if image[i] is not null %}
+                                <img src="{{ image[i] }}" alt="{{ name[i] }} Front Image"><br>
+                            {% else %}
+                                画像なし<br>
+                            {% endif %}
                             名前：{{ name[i] }}<br>
                             タイプ色：
                             {% for j in 0..typeColor[i]|length - 1 %}
