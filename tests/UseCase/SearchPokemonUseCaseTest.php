@@ -77,26 +77,43 @@ class SearchPokemonUseCaseTest extends TestCase
         $this->pokeApi->fetchPokemonId(11)->shouldNotHaveBeenCalled();
     }
 
-    public function test_名前がなくタイプを指定すると一致するポケモンだけを集める(): void
+    public function test_名前がなくタイプを指定するとタイプの一覧から図鑑番号順に10件を返す(): void
     {
+        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::こおり)->willReturn(
+            [10285, 124, 87, 91, 131, 144, 215, 220, 221, 225, 238, 361, 362]
+        );
         $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id % 2 === 0 ? 'fire' : 'water')
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'ice')
         );
 
-        $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::ほのお));
+        $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::こおり));
 
-        $this->assertSame([2, 4, 6, 8, 10, 12, 14, 16, 18, 20], self::ids($result));
+        $this->assertSame([87, 91, 124, 131, 144, 215, 220, 221, 225, 238], self::ids($result));
+        $this->pokeApi->fetchPokemonId(Argument::type('int'))->shouldHaveBeenCalledTimes(10);
+        $this->pokeApi->fetchPokemonId(10285)->shouldNotHaveBeenCalled();
     }
 
-    public function test_ポケモンが取得できなくなったら集めるのをやめる(): void
+    public function test_タイプの一覧が10件未満ならあるだけ返す(): void
+    {
+        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::フェアリー)->willReturn([35, 36, 10001]);
+        $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'fairy')
+        );
+
+        $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::フェアリー));
+
+        $this->assertSame([35, 36], self::ids($result));
+    }
+
+    public function test_取得できなかったポケモンは結果に含めない(): void
     {
         $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id <= 3 ? 'normal' : null)
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id === 3 ? null : 'normal')
         );
 
         $result = $this->useCase()->execute($this->input(null));
 
-        $this->assertSame([1, 2, 3], self::ids($result));
+        $this->assertSame([1, 2, 4, 5, 6, 7, 8, 9, 10], self::ids($result));
     }
 
     /**
