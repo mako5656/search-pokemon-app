@@ -24,9 +24,10 @@
 
 ## 検証
 
-- 変更後は`composer cs`（整形の確認）と`composer test`（PHPUnit）を実行する。設定やテンプレートを変えたら`php bin/console lint:container`・`php bin/console lint:twig templates`も実行する。
+- 変更後は`composer cs`（整形の確認）・`composer phpstan`（静的解析）・`composer test`（PHPUnit）を実行する。設定やテンプレートを変えたら`php bin/console lint:container`・`php bin/console lint:twig templates`も実行する。
 - 安全な自動整形は`composer cs-fix`。Lint のルールを一括で外して指摘を回避しない。
-- CI（GitHub Actions、`.github/workflows/ci.yml`）は push とプルリクエストで PHPUnit を実行する。プルリクエストを作る前に、ローカルでも同じ検証を通す。
+- PHPStan はレベル10（`phpstan.dist.neon`）。エラーはベースライン・`@phpstan-ignore`・型の広げ過ぎで消さず、原因を直す。API の JSON など型の分からない値は、受け取ったところで型を確かめてから DTO に詰める。
+- CI（GitHub Actions、`.github/workflows/ci.yml`）は push とプルリクエストで PHPUnit と PHPStan を実行する。プルリクエストを作る前に、ローカルでも同じ検証を通す。
 - 依存ライブラリの更新は Dependabot が毎週月曜にプルリクエストを作る。
 
 ## Issue
