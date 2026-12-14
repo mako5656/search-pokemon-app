@@ -1,4 +1,3 @@
-
 ###> symfony/framework-bundle ###
 /.env.local
 /.env.local.php
@@ -16,13 +15,8 @@
 
 ###> phpunit/phpunit ###
 /phpunit.xml
-../search-pokemon 22.45.54/.phpunit.result.cache
+/.phpunit.cache/
 ###< phpunit/phpunit ###
-
-###> symfony/phpunit-bridge ###
-.phpunit.result.cache
-/phpunit.xml
-###< symfony/phpunit-bridge ###
 
 ###> project-kit ###
 .DS_Store
