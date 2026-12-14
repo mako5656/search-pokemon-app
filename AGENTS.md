@@ -17,7 +17,7 @@
 - PHP ファイルは`declare(strict_types=1);`で始める。ルートはコントローラーの属性で定義する。
 - 処理は Controller → UseCase（`src/UseCase/`）→ Service（`src/Service/`）の順に呼ぶ。Controller はリクエストの受け取り・フォーム・フラッシュメッセージ・描画だけを担当し、検索などの処理の流れは UseCase に書く。外部 API の呼び出しや個別の変換は Service に置く。
 - `.env.local`・`.env.*.local`、認証情報、実データ、依存ライブラリ（`vendor/`）、キャッシュとログ（`var/`）はコミットしない。`.env`と`.env.test`は Symfony の慣習どおりコミットするので、秘密の値は`.env.local`に書く。
-- テストから PokeAPI を呼び出さない。PokeAPI を使うクラスは Prophecy でモックする。動作確認で PokeAPI を何度も呼ぶときは、回数を絞る。
+- テストから PokeAPI を呼び出さない。PokeAPI を使うクラスは Prophecy でモックする。画面のテスト（WebTestCase）では`PokeApiClient`をコンテナーで差し替える。テスト環境の`pokeapi.client`は通信しない設定（`config/services.yaml`の`when@test`）なので、差し替え忘れはテストの失敗になる。動作確認で PokeAPI を何度も呼ぶときは、回数を絞る。
 - 仕様・構成を決めたら`docs/`の該当資料を更新し、判断の理由は ADR に記録する（[資料の置き方](docs/README.md#資料の置き方)）。
 - 仕様・設計・参考資料は構成整理だけで削除しない。実行手順が変わった場合は資料と索引のリンクを更新する。
 - 画面を変更したら、PC・スマホの表示をブラウザーで確認する。
