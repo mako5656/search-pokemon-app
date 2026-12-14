@@ -29,8 +29,9 @@
                 {{ form_widget(form.image, {'attr': {'class': field_class}}) }}
                 {{ form_errors(form.image) }}
             </div>
-            <div class="lg:pt-7">
-                {{ form_widget(form.submit, {'attr': {'class': 'min-h-12 w-full rounded-xl bg-red-500 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500'}}) }}
+            <div class="flex gap-3 lg:pt-7">
+                <button type="submit" class="min-h-12 flex-1 rounded-xl bg-red-500 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 lg:flex-none">検索</button>
+                <a href="{{ path('search_pokemon') }}" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-base font-semibold text-slate-600 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">リセット</a>
             </div>
         </div>
         {{ form_end(form) }}
