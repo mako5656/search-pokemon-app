@@ -17,7 +17,7 @@ use GuzzleHttp\Exception\GuzzleException;
  * PokeAPI（https://pokeapi.co/docs/v2）からポケモンを取得する。
  * 接続先とタイムアウトは config/services.yaml の pokeapi.client で設定する。
  */
-class PokeAPI
+class PokeApiClient
 {
     public function __construct(
         private readonly ClientInterface $client,

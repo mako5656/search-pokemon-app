@@ -8,7 +8,7 @@ use App\DTO\PokeAPI\PokemonType;
 use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Enum\PokemonTypeEnum;
 
-class GetTypePokemon
+class PokemonTypeLabeler
 {
     private const array TYPE_COLORS = [
         'normal' => '#A8A77A',
@@ -39,7 +39,7 @@ class GetTypePokemon
      *
      * @return list<PokemonTypeLabel>
      */
-    public function getTypeLabels(array $pokemonTypes): array
+    public function toLabels(array $pokemonTypes): array
     {
         $labels = [];
         foreach ($pokemonTypes as $pokemonType) {

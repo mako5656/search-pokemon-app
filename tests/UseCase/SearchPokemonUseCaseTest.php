@@ -12,10 +12,10 @@ use App\DTO\SearchResult\PokemonCard;
 use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Enum\PokemonImageEnum;
 use App\Enum\PokemonTypeEnum;
-use App\Service\Filter\Filter;
-use App\Service\GetImagePokemon;
-use App\Service\GetTypePokemon;
-use App\Service\PokeAPI;
+use App\Service\PokemonTypeMatcher;
+use App\Service\PokemonImageSelector;
+use App\Service\PokemonTypeLabeler;
+use App\Service\PokeApiClient;
 use App\UseCase\SearchPokemonInput;
 use App\UseCase\SearchPokemonUseCase;
 use PHPUnit\Framework\TestCase;
@@ -27,12 +27,12 @@ class SearchPokemonUseCaseTest extends TestCase
 {
     use ProphecyTrait;
 
-    /** @var ObjectProphecy<PokeAPI> */
+    /** @var ObjectProphecy<PokeApiClient> */
     private ObjectProphecy $pokeApi;
 
     protected function setUp(): void
     {
-        $this->pokeApi = $this->prophesize(PokeAPI::class);
+        $this->pokeApi = $this->prophesize(PokeApiClient::class);
     }
 
     public function test_名前で検索すると一致したポケモンを返す(): void
@@ -130,9 +130,9 @@ class SearchPokemonUseCaseTest extends TestCase
     {
         return new SearchPokemonUseCase(
             $this->pokeApi->reveal(),
-            new Filter(),
-            new GetImagePokemon(),
-            new GetTypePokemon(),
+            new PokemonTypeMatcher(),
+            new PokemonImageSelector(),
+            new PokemonTypeLabeler(),
         );
     }
 
