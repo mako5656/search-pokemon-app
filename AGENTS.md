@@ -6,8 +6,8 @@
 - ポケモンのデータは [PokeAPI](https://pokeapi.co/) から取得する。公式の REST API（`https://pokeapi.co/api/v2/`）を Guzzle で直接呼び、レスポンスは `src/DTO/PokeAPI/` の DTO に詰める。接続先とタイムアウトは`config/services.yaml`の`pokeapi.client`で設定する。
 - テストは PHPUnit と Prophecy、整形は PHP CS Fixer（`.php-cs-fixer.dist.php`、PSR-2）を使う。
 - 依存管理は Composer に統一する。別の言語で書く補助ツールは、置き場所と依存を分ける。
-- アプリは【要入力：起動コマンド。例：`symfony server:start`・`php -S 127.0.0.1:8000 -t public`】で起動し、`/search_pokemon` を開く。
-- 本番環境は【要入力：未定なら「リリース直前に決める」】。
+- アプリは`php -S 127.0.0.1:8000 -t public`で起動し、`/search_pokemon` を開く。
+- 本番環境はリリース直前に決める。
 
 ## 開発ルール
 
