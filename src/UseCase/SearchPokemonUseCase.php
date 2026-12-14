@@ -8,10 +8,10 @@ use App\DTO\PokeAPI\Pokemon;
 use App\DTO\SearchResult\PokemonCard;
 use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
-use App\Service\Filter\Filter;
-use App\Service\GetImagePokemon;
-use App\Service\GetTypePokemon;
-use App\Service\PokeAPI;
+use App\Service\PokemonTypeMatcher;
+use App\Service\PokemonImageSelector;
+use App\Service\PokemonTypeLabeler;
+use App\Service\PokeApiClient;
 
 class SearchPokemonUseCase
 {
@@ -21,10 +21,10 @@ class SearchPokemonUseCase
     private const int FIRST_FORM_ID = 10001;
 
     public function __construct(
-        private readonly PokeAPI $pokeApi,
-        private readonly Filter $filter,
-        private readonly GetImagePokemon $getImagePokemon,
-        private readonly GetTypePokemon $getTypePokemon,
+        private readonly PokeApiClient $pokeApi,
+        private readonly PokemonTypeMatcher $typeMatcher,
+        private readonly PokemonImageSelector $imageSelector,
+        private readonly PokemonTypeLabeler $typeLabeler,
     ) {
     }
 
@@ -78,20 +78,15 @@ class SearchPokemonUseCase
      */
     private function toCard(?Pokemon $pokemon, SearchPokemonInput $input): ?PokemonCard
     {
-        if ($pokemon === null) {
-            return null;
-        }
-
-        $pokemon = $this->filter->filterPokemon($pokemon, $input->type);
-        if ($pokemon === null) {
+        if ($pokemon === null || !$this->typeMatcher->matches($pokemon, $input->type)) {
             return null;
         }
 
         return new PokemonCard(
             $pokemon->id,
             $pokemon->name,
-            $this->getImagePokemon->getImageUrl($pokemon->sprites, $input->image),
-            $this->getTypePokemon->getTypeLabels($pokemon->types),
+            $this->imageSelector->select($pokemon->sprites, $input->image),
+            $this->typeLabeler->toLabels($pokemon->types),
         );
     }
 }

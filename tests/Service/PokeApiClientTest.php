@@ -6,7 +6,7 @@ namespace App\Tests\Service;
 
 use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
-use App\Service\PokeAPI;
+use App\Service\PokeApiClient;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -21,7 +21,7 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * @phpstan-type HistoryEntry array{request: RequestInterface, response: ResponseInterface|null, error: mixed, options: array<mixed>}
  */
-class PokeAPITest extends TestCase
+class PokeApiClientTest extends TestCase
 {
     /**
      * Guzzle が送ったリクエストの記録（Middleware::history() が書き込む）
@@ -167,12 +167,12 @@ class PokeAPITest extends TestCase
         return (string) $entry['request']->getUri();
     }
 
-    private function pokeApi(ResponseInterface|\Throwable $response): PokeAPI
+    private function pokeApi(ResponseInterface|\Throwable $response): PokeApiClient
     {
         $handlerStack = HandlerStack::create(new MockHandler([$response]));
         $handlerStack->push(Middleware::history($this->history));
 
-        return new PokeAPI(new Client([
+        return new PokeApiClient(new Client([
             'handler' => $handlerStack,
             'base_uri' => 'https://pokeapi.co/api/v2/',
         ]));

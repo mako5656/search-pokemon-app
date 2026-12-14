@@ -7,10 +7,10 @@ namespace App\Tests\Service;
 use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\PokemonType;
 use App\DTO\SearchResult\PokemonTypeLabel;
-use App\Service\GetTypePokemon;
+use App\Service\PokemonTypeLabeler;
 use PHPUnit\Framework\TestCase;
 
-class GetTypePokemonTest extends TestCase
+class PokemonTypeLabelerTest extends TestCase
 {
     public function test_タイプの日本語名と色を順に返す(): void
     {
@@ -18,7 +18,7 @@ class GetTypePokemonTest extends TestCase
 
         $this->assertEquals(
             [new PokemonTypeLabel('ほのお', '#EE8130'), new PokemonTypeLabel('ひこう', '#A98FF3')],
-            (new GetTypePokemon())->getTypeLabels($types),
+            (new PokemonTypeLabeler())->toLabels($types),
         );
     }
 
@@ -26,7 +26,7 @@ class GetTypePokemonTest extends TestCase
     {
         $this->assertEquals(
             [new PokemonTypeLabel('stellar', '#68A090')],
-            (new GetTypePokemon())->getTypeLabels([self::type(1, 'stellar')]),
+            (new PokemonTypeLabeler())->toLabels([self::type(1, 'stellar')]),
         );
     }
 

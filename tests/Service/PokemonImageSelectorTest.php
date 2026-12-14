@@ -6,11 +6,11 @@ namespace App\Tests\Service;
 
 use App\DTO\PokeAPI\PokemonSprites;
 use App\Enum\PokemonImageEnum;
-use App\Service\GetImagePokemon;
+use App\Service\PokemonImageSelector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class GetImagePokemonTest extends TestCase
+class PokemonImageSelectorTest extends TestCase
 {
     /**
      * @return iterable<string, array{PokemonImageEnum, string}>
@@ -28,13 +28,13 @@ class GetImagePokemonTest extends TestCase
     {
         $sprites = new PokemonSprites('front_default.png', 'dream_world.svg', 'home.png', 'official-artwork.png');
 
-        $this->assertSame($expected, (new GetImagePokemon())->getImageUrl($sprites, $imageType));
+        $this->assertSame($expected, (new PokemonImageSelector())->select($sprites, $imageType));
     }
 
     public function test_画像がなければnullを返す(): void
     {
         $sprites = new PokemonSprites('front_default.png', null, null, null);
 
-        $this->assertNull((new GetImagePokemon())->getImageUrl($sprites, PokemonImageEnum::ドリームワールド));
+        $this->assertNull((new PokemonImageSelector())->select($sprites, PokemonImageEnum::ドリームワールド));
     }
 }

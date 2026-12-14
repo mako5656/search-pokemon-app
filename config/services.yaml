@@ -30,6 +30,6 @@ services:
               timeout: 10
               connect_timeout: 5
 
-    App\Service\PokeAPI:
+    App\Service\PokeApiClient:
         arguments:
             $client: '@pokeapi.client'
