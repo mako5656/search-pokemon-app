@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\DTO\PokeAPI\PokemonType;
+use App\DTO\SearchResult\PokemonTypeLabel;
+use App\Enum\PokemonTypeEnum;
 
 class GetTypePokemon
 {
@@ -35,15 +37,19 @@ class GetTypePokemon
     /**
      * @param list<PokemonType> $pokemonTypes
      *
-     * @return list<string>
+     * @return list<PokemonTypeLabel>
      */
-    public function getTypeColor(array $pokemonTypes): array
+    public function getTypeLabels(array $pokemonTypes): array
     {
-        $typeColors = [];
+        $labels = [];
         foreach ($pokemonTypes as $pokemonType) {
-            $typeColors[] = self::TYPE_COLORS[$pokemonType->type->name] ?? self::UNKNOWN_TYPE_COLOR;
+            $name = $pokemonType->type->name;
+            $labels[] = new PokemonTypeLabel(
+                PokemonTypeEnum::tryFrom($name)->name ?? $name,
+                self::TYPE_COLORS[$name] ?? self::UNKNOWN_TYPE_COLOR,
+            );
         }
 
-        return $typeColors;
+        return $labels;
     }
 }

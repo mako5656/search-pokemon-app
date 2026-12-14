@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\DTO\SearchResult\PokemonCard;
 use App\Exception\PokeApiException;
 use App\Form\SearchPokemonType;
-use App\Repository\ListInfoPokemon;
 use App\UseCase\SearchPokemonInput;
 use App\UseCase\SearchPokemonUseCase;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,13 +27,13 @@ class SearchPokemon extends AbstractController
         $form = $this->createForm(SearchPokemonType::class);
         $form->handleRequest($request);
 
-        $listInfoPokemon = new ListInfoPokemon();
+        $pokemonCards = [];
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $listInfoPokemon = $this->searchPokemonUseCase->execute(
+                $pokemonCards = $this->searchPokemonUseCase->execute(
                     SearchPokemonInput::fromFormData($form->getData())
                 );
-                $this->addFlashForResult($listInfoPokemon);
+                $this->addFlashForResult($pokemonCards);
             } catch (PokeApiException) {
                 $this->addFlash('error', 'PokeAPI からデータを取得できませんでした。時間をおいて、もう一度検索してください。');
             }
@@ -41,16 +41,16 @@ class SearchPokemon extends AbstractController
 
         return $this->render('search_pokemon/index.html.twig', [
             'form' => $form->createView(),
-            'name' => $listInfoPokemon->getName(),
-            'image' => $listInfoPokemon->getImage(),
-            'typeColor' => $listInfoPokemon->getTypeColor(),
-            'count' => count($listInfoPokemon->getId()),
+            'pokemon_cards' => $pokemonCards,
         ]);
     }
 
-    private function addFlashForResult(ListInfoPokemon $listInfoPokemon): void
+    /**
+     * @param list<PokemonCard> $pokemonCards
+     */
+    private function addFlashForResult(array $pokemonCards): void
     {
-        if ($listInfoPokemon->getId() === []) {
+        if ($pokemonCards === []) {
             $this->addFlash('error', 'ポケモンが見つかりませんでした。');
 
             return;
