@@ -1,12 +1,6 @@
 {
     "type": "project",
     "license": "proprietary",
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/mako5656/openapi-generator-php-pokeapi.git"
-        }
-    ],
     "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
@@ -14,7 +8,6 @@
         "ext-ctype": "*",
         "ext-iconv": "*",
         "guzzlehttp/guzzle": "^7.8",
-        "mako5656/openapi-generator-php-pokeapi": "v2.7.0",
         "symfony/console": "^8.2",
         "symfony/dotenv": "^8.2",
         "symfony/flex": "^2",
