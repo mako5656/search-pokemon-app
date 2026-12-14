@@ -8,6 +8,7 @@ use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
 use App\DTO\PokeAPI\PokemonSprites;
 use App\DTO\PokeAPI\PokemonType;
+use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
@@ -49,10 +50,49 @@ class PokeAPI
         return $this->fetchPokemon((string) $id);
     }
 
+    /**
+     * @return list<int> そのタイプを持つポケモンの図鑑番号。PokeAPI が返した順で、フォルム違い（番号 10001 以降）も含む
+     *
+     * @throws PokeApiException PokeAPI からデータを取得できなかった場合
+     */
+    public function fetchPokemonIdsByType(PokemonTypeEnum $type): array
+    {
+        $json = $this->fetchJson('type/' . $type->value);
+        if ($json === null) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($this->requireArray($json['pokemon'] ?? null, 'pokemon') as $entry) {
+            $entry = $this->requireArray($entry, 'pokemon の要素');
+            $pokemon = $this->requireArray($entry['pokemon'] ?? null, 'pokemon.pokemon');
+            $url = $this->requireString($pokemon['url'] ?? null, 'pokemon.pokemon.url');
+            if (preg_match('#/pokemon/(\d+)/?\z#', $url, $matches) !== 1) {
+                throw $this->unexpectedResponse('pokemon.pokemon.url');
+            }
+
+            $ids[] = (int) $matches[1];
+        }
+
+        return $ids;
+    }
+
     private function fetchPokemon(string $idOrName): ?Pokemon
     {
+        $json = $this->fetchJson('pokemon/' . $idOrName);
+
+        return $json === null ? null : $this->toPokemon($json);
+    }
+
+    /**
+     * @return array<mixed>|null 404 の場合は null
+     *
+     * @throws PokeApiException PokeAPI からデータを取得できなかった場合
+     */
+    private function fetchJson(string $path): ?array
+    {
         try {
-            $response = $this->client->request('GET', 'pokemon/' . $idOrName, [
+            $response = $this->client->request('GET', $path, [
                 'http_errors' => false,
             ]);
         } catch (GuzzleException $e) {
@@ -69,22 +109,23 @@ class PokeAPI
         }
 
         try {
-            $responseJson = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $json = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
             throw new PokeApiException('PokeAPI のレスポンスを JSON として読めませんでした。', 0, $e);
         }
 
-        return $this->toPokemon($responseJson);
+        return $this->requireArray($json, 'レスポンス');
     }
 
     /**
      * レスポンスの JSON の形を確かめながら Pokemon に変換する。
      * id・名前・タイプが想定どおりでなければ PokeApiException を投げる。画像は、ないものを null にする。
      */
-    private function toPokemon(mixed $json): Pokemon
+    /**
+     * @param array<mixed> $json
+     */
+    private function toPokemon(array $json): Pokemon
     {
-        $json = $this->requireArray($json, 'レスポンス');
-
         $types = [];
         foreach ($this->requireArray($json['types'] ?? null, 'types') as $type) {
             $type = $this->requireArray($type, 'types の要素');

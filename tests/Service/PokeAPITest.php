@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use App\Service\PokeAPI;
 use GuzzleHttp\Client;
@@ -132,6 +133,30 @@ class PokeAPITest extends TestCase
         $this->expectExceptionMessage('JSON');
 
         $this->pokeApi(new Response(200, [], '<html>'))->fetchPokemonName('pikachu');
+    }
+
+    public function test_タイプで取得すると図鑑番号の一覧を返す(): void
+    {
+        $json = json_encode(['pokemon' => [
+            ['slot' => 2, 'pokemon' => ['name' => 'dewgong', 'url' => 'https://pokeapi.co/api/v2/pokemon/87/']],
+            ['slot' => 1, 'pokemon' => ['name' => 'froslass-mega', 'url' => 'https://pokeapi.co/api/v2/pokemon/10285/']],
+        ]], JSON_THROW_ON_ERROR);
+
+        $ids = $this->pokeApi(new Response(200, [], $json))->fetchPokemonIdsByType(PokemonTypeEnum::こおり);
+
+        $this->assertSame([87, 10285], $ids);
+        $this->assertSame('https://pokeapi.co/api/v2/type/ice', $this->firstRequestUri());
+    }
+
+    public function test_タイプの一覧のURLから番号を読めなければ例外を投げる(): void
+    {
+        $this->expectException(PokeApiException::class);
+        $this->expectExceptionMessage('pokemon.pokemon.url が想定した形ではありません');
+
+        $json = json_encode(['pokemon' => [
+            ['slot' => 1, 'pokemon' => ['name' => 'dewgong', 'url' => 'https://pokeapi.co/api/v2/pokemon/dewgong/']],
+        ]], JSON_THROW_ON_ERROR);
+        $this->pokeApi(new Response(200, [], $json))->fetchPokemonIdsByType(PokemonTypeEnum::こおり);
     }
 
     private function firstRequestUri(): string
