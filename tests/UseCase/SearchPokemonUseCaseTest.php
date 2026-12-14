@@ -8,6 +8,8 @@ use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
 use App\DTO\PokeAPI\PokemonSprites;
 use App\DTO\PokeAPI\PokemonType;
+use App\DTO\SearchResult\PokemonCard;
+use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Enum\PokemonImageEnum;
 use App\Enum\PokemonTypeEnum;
 use App\Service\Filter\Filter;
@@ -39,10 +41,10 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input('pikachu'));
 
-        $this->assertSame([25], $result->getId());
-        $this->assertSame(['pikachu'], $result->getName());
-        $this->assertSame(['https://example.com/25.png'], $result->getImage());
-        $this->assertSame([['#F7D02C']], $result->getTypeColor());
+        $this->assertEquals(
+            [new PokemonCard(25, 'pikachu', 'https://example.com/25.png', [new PokemonTypeLabel('でんき', '#F7D02C')])],
+            $result,
+        );
     }
 
     public function test_存在しない名前で検索すると空の結果を返す(): void
@@ -51,7 +53,7 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input('notapokemon'));
 
-        $this->assertSame([], $result->getId());
+        $this->assertSame([], $result);
     }
 
     public function test_名前で検索してタイプが一致しなければ空の結果を返す(): void
@@ -60,7 +62,7 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input('pikachu', PokemonTypeEnum::ほのお));
 
-        $this->assertSame([], $result->getId());
+        $this->assertSame([], $result);
     }
 
     public function test_名前がなければ図鑑番号順に10件を返す(): void
@@ -71,7 +73,7 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input(null));
 
-        $this->assertSame(range(1, 10), $result->getId());
+        $this->assertSame(range(1, 10), self::ids($result));
         $this->pokeApi->fetchPokemonId(11)->shouldNotHaveBeenCalled();
     }
 
@@ -83,7 +85,7 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::ほのお));
 
-        $this->assertSame([2, 4, 6, 8, 10, 12, 14, 16, 18, 20], $result->getId());
+        $this->assertSame([2, 4, 6, 8, 10, 12, 14, 16, 18, 20], self::ids($result));
     }
 
     public function test_ポケモンが取得できなくなったら集めるのをやめる(): void
@@ -94,7 +96,17 @@ class SearchPokemonUseCaseTest extends TestCase
 
         $result = $this->useCase()->execute($this->input(null));
 
-        $this->assertSame([1, 2, 3], $result->getId());
+        $this->assertSame([1, 2, 3], self::ids($result));
+    }
+
+    /**
+     * @param list<PokemonCard> $cards
+     *
+     * @return list<int>
+     */
+    private static function ids(array $cards): array
+    {
+        return array_map(static fn (PokemonCard $card) => $card->id, $cards);
     }
 
     private function useCase(): SearchPokemonUseCase

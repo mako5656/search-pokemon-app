@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\UseCase;
 
 use App\DTO\PokeAPI\Pokemon;
-use App\Repository\ListInfoPokemon;
+use App\DTO\SearchResult\PokemonCard;
 use App\Service\Filter\Filter;
 use App\Service\GetImagePokemon;
 use App\Service\GetTypePokemon;
@@ -23,45 +23,53 @@ class SearchPokemonUseCase
     ) {
     }
 
-    public function execute(SearchPokemonInput $input): ListInfoPokemon
+    /**
+     * @return list<PokemonCard> 見つからなければ空のリスト
+     */
+    public function execute(SearchPokemonInput $input): array
     {
-        $listInfoPokemon = new ListInfoPokemon();
-
         if ($input->name !== null) {
-            $pokemon = $this->pokeApi->fetchPokemonName($input->name);
-            $this->add($listInfoPokemon, $pokemon, $input);
+            $card = $this->toCard($this->pokeApi->fetchPokemonName($input->name), $input);
 
-            return $listInfoPokemon;
+            return $card === null ? [] : [$card];
         }
 
         // 名前の指定がない場合は、図鑑番号順に条件に合うポケモンを LIMIT 件まで集める
-        for ($id = 1; count($listInfoPokemon->getId()) < self::LIMIT; $id++) {
+        $cards = [];
+        for ($id = 1; count($cards) < self::LIMIT; $id++) {
             $pokemon = $this->pokeApi->fetchPokemonId($id);
             if ($pokemon === null) {
                 break;
             }
 
-            $this->add($listInfoPokemon, $pokemon, $input);
+            $card = $this->toCard($pokemon, $input);
+            if ($card !== null) {
+                $cards[] = $card;
+            }
         }
 
-        return $listInfoPokemon;
+        return $cards;
     }
 
-    private function add(ListInfoPokemon $listInfoPokemon, ?Pokemon $pokemon, SearchPokemonInput $input): void
+    /**
+     * @return PokemonCard|null ポケモンがいない、または条件に合わない場合は null
+     */
+    private function toCard(?Pokemon $pokemon, SearchPokemonInput $input): ?PokemonCard
     {
         if ($pokemon === null) {
-            return;
+            return null;
         }
 
         $pokemon = $this->filter->filterPokemon($pokemon, $input->type);
         if ($pokemon === null) {
-            return;
+            return null;
         }
 
-        $listInfoPokemon
-            ->addId($pokemon->id)
-            ->addName($pokemon->name)
-            ->addImage($this->getImagePokemon->getImageUrl($pokemon->sprites, $input->image))
-            ->addTypeColor($this->getTypePokemon->getTypeColor($pokemon->types));
+        return new PokemonCard(
+            $pokemon->id,
+            $pokemon->name,
+            $this->getImagePokemon->getImageUrl($pokemon->sprites, $input->image),
+            $this->getTypePokemon->getTypeLabels($pokemon->types),
+        );
     }
 }

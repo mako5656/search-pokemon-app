@@ -6,21 +6,28 @@ namespace App\Tests\Service;
 
 use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\PokemonType;
+use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Service\GetTypePokemon;
 use PHPUnit\Framework\TestCase;
 
 class GetTypePokemonTest extends TestCase
 {
-    public function test_タイプの色を順に返す(): void
+    public function test_タイプの日本語名と色を順に返す(): void
     {
         $types = [self::type(1, 'fire'), self::type(2, 'flying')];
 
-        $this->assertSame(['#EE8130', '#A98FF3'], (new GetTypePokemon())->getTypeColor($types));
+        $this->assertEquals(
+            [new PokemonTypeLabel('ほのお', '#EE8130'), new PokemonTypeLabel('ひこう', '#A98FF3')],
+            (new GetTypePokemon())->getTypeLabels($types),
+        );
     }
 
-    public function test_色が決まっていないタイプは既定の色を返す(): void
+    public function test_日本語名と色が決まっていないタイプはPokeAPIの名前と既定の色を返す(): void
     {
-        $this->assertSame(['#68A090'], (new GetTypePokemon())->getTypeColor([self::type(1, 'stellar')]));
+        $this->assertEquals(
+            [new PokemonTypeLabel('stellar', '#68A090')],
+            (new GetTypePokemon())->getTypeLabels([self::type(1, 'stellar')]),
+        );
     }
 
     private static function type(int $slot, string $name): PokemonType
