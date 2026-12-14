@@ -33,3 +33,18 @@ services:
     App\Service\PokeApiClient:
         arguments:
             $client: '@pokeapi.client'
+
+when@test:
+    services:
+        # テストでは PokeAPI に接続しない。モックに差し替え忘れたら、通信せずに例外で失敗させる
+        pokeapi.client.handler:
+            class: GuzzleHttp\HandlerStack
+            factory: ['GuzzleHttp\HandlerStack', 'create']
+            arguments:
+                - !service { class: GuzzleHttp\Handler\MockHandler }
+
+        pokeapi.client:
+            class: GuzzleHttp\Client
+            arguments:
+                - base_uri: 'https://pokeapi.co/api/v2/'
+                  handler: '@pokeapi.client.handler'
