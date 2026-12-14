@@ -8,7 +8,7 @@ jobs:
 
         steps:
             - name: Checkout code
-              uses: actions/checkout@v2
+              uses: actions/checkout@v7
 
             - name: Set up PHP
               uses: shivammathur/setup-php@v2
@@ -16,7 +16,7 @@ jobs:
                   php-version: 8.5
 
             - name: Install dependencies
-              run: composer install --no-progress --no-suggest --no-interaction
+              run: composer install --no-progress --no-interaction
 
             - name: Run PHPUnit tests
               run: php vendor/bin/phpunit
