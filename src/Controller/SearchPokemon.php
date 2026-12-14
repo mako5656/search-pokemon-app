@@ -6,12 +6,8 @@ namespace App\Controller;
 
 use App\Form\SearchPokemonType;
 use App\Repository\ListInfoPokemon;
-use App\Service\AddLimitPokemon;
-use App\Service\Filter\Filter;
-use App\Service\GetImagePokemon;
-use App\Service\GetTypePokemon;
-use App\Service\PokeAPI;
-use Symfony\Bridge\Twig\Attribute\Template;
+use App\UseCase\SearchPokemonInput;
+use App\UseCase\SearchPokemonUseCase;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,42 +15,22 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class SearchPokemon extends AbstractController
 {
-    private int $limit = 10;
-
     public function __construct(
-        private readonly AddLimitPokemon $addLimitPokemon,
-        private readonly PokeAPI $pokeApi,
-        private readonly GetImagePokemon $getImagePokemon,
-        private readonly GetTypePokemon $getTypePokemon,
-        private readonly Filter $filter,
+        private readonly SearchPokemonUseCase $searchPokemonUseCase,
     ) {
     }
 
     #[Route('/search_pokemon', name: 'search_pokemon')]
-    #[Template('/search_pokemon/index.html.twig')]
-    public function index(Request $request, ListInfoPokemon $listInfoPokemon): Response
+    public function index(Request $request): Response
     {
         $form = $this->createForm(SearchPokemonType::class);
         $form->handleRequest($request);
 
+        $listInfoPokemon = new ListInfoPokemon();
         if ($form->isSubmitted() && $form->isValid()) {
-            $data = $form->getData();
-
-            if ($data['name'] !== null) {
-                $pokemon = $this->pokeApi->fetchPokemonName($data['name']);
-                $pokemon = $this->filter->filterPokemon($pokemon, $data['type']);
-                if (!is_null($pokemon)) {
-                    $listInfoPokemon
-                        ->addId($pokemon->getId())
-                        ->addName($pokemon->getName())
-                        ->addImage($this->getImagePokemon->getImageUrl($pokemon->getSprites(), $data['image']))
-                        ->addTypeColor($this->getTypePokemon->getTypeColor($pokemon->getTypes()));
-                }
-            } else {
-                for ($i = 1; count($listInfoPokemon->getId()) < $this->limit; $i++) {
-                    $listInfoPokemon = $this->addLimitPokemon->addLimitPokemon($listInfoPokemon, $data, $i);
-                }
-            }
+            $listInfoPokemon = $this->searchPokemonUseCase->execute(
+                SearchPokemonInput::fromFormData($form->getData())
+            );
 
             if ($listInfoPokemon->getId() === []) {
                 $this->addFlash('error', 'ポケモンが見つかりませんでした。');
@@ -65,10 +41,10 @@ class SearchPokemon extends AbstractController
 
         return $this->render('search_pokemon/index.html.twig', [
             'form' => $form->createView(),
-            'name' => $listInfoPokemon->getName() ?? [],
-            'image' => $listInfoPokemon->getImage() ?? [],
-            'typeColor' => $listInfoPokemon->getTypeColor() ?? [],
-            'count' => count($listInfoPokemon->getId()) ?? 0,
+            'name' => $listInfoPokemon->getName(),
+            'image' => $listInfoPokemon->getImage(),
+            'typeColor' => $listInfoPokemon->getTypeColor(),
+            'count' => count($listInfoPokemon->getId()),
         ]);
     }
 }
