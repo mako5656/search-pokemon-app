@@ -8,6 +8,8 @@
         "ext-ctype": "*",
         "ext-iconv": "*",
         "guzzlehttp/guzzle": "^8.7",
+        "symfony/asset": "8.2.*",
+        "symfony/asset-mapper": "8.2.*",
         "symfony/console": "^8.2",
         "symfony/dotenv": "^8.2",
         "symfony/flex": "^2",
@@ -16,7 +18,8 @@
         "symfony/runtime": "^8.2",
         "symfony/security-csrf": "^8.2",
         "symfony/twig-bundle": "^8.2",
-        "symfony/yaml": "^8.2"
+        "symfony/yaml": "^8.2",
+        "symfonycasts/tailwind-bundle": "^1.0"
     },
     "config": {
         "allow-plugins": {
@@ -56,14 +59,21 @@
         "phpstan": "@php phpstan analyse --memory-limit=1G",
         "auto-scripts": {
             "cache:clear": "symfony-cmd",
-            "assets:install %PUBLIC_DIR%": "symfony-cmd"
+            "assets:install %PUBLIC_DIR%": "symfony-cmd",
+            "importmap:install": "symfony-cmd"
         },
         "post-install-cmd": [
             "@auto-scripts"
         ],
         "post-update-cmd": [
             "@auto-scripts"
-        ]
+        ],
+        "assets:build": [
+            "@php bin/console tailwind:build --minify",
+            "@php bin/console asset-map:compile"
+        ],
+        "assets:watch": "@php bin/console tailwind:build --watch",
+        "serve": "@php -S 127.0.0.1:8000 -t public bin/router.php"
     },
     "extra": {
         "symfony": {

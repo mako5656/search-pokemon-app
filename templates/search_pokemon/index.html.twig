@@ -1,49 +1,72 @@
 {% extends 'base.html.twig' %}
 
 {% block body %}
-    <h1 class="text-3xl font-bold">ポケモン検索</h1>
+    <div class="mb-8">
+        <p class="mb-3 text-xs font-bold tracking-widest text-red-500">POKÉMON FINDER</p>
+        <h1 class="text-2xl font-bold leading-relaxed tracking-tight sm:text-4xl"><span class="inline-block">お気に入りの一匹を</span><span class="inline-block">探そう。</span></h1>
+        <p class="mt-4 text-sm leading-7 text-slate-500">名前やタイプでポケモンを検索。画像の種類を変えて、いろいろな姿を楽しめます。</p>
+    </div>
 
-    <div class="flex flex-col sm:flex-row sm:items-center mb-6">
+    {% set field_class = 'block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base text-slate-800 shadow-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100' %}
+    {% set label_class = 'mb-2 block text-sm font-semibold text-slate-700' %}
+    <section aria-label="検索条件" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         {{ form_start(form, {'attr': {'novalidate': 'novalidate'}}) }}
-        <div class="w-full sm:w-1/2">
-            {{ form_row(form.name) }}
-        </div>
-        <div class="mb-4 sm:mb-0 sm:flex sm:space-x-4">
-            <div class="w-full sm:w-1/2">
-                {{ form_row(form.type) }}
+        {{ form_errors(form) }}
+        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1.4fr_auto] lg:items-start">
+            <div>
+                {{ form_label(form.name, null, {'label_attr': {'class': label_class}}) }}
+                {{ form_widget(form.name, {'attr': {'class': field_class, 'placeholder': '例：pikachu', 'aria-describedby': 'name-help', 'autocapitalize': 'none', 'spellcheck': 'false'}}) }}
+                <p id="name-help" class="mt-2 text-xs leading-5 text-slate-500">英語名で入力してください。空欄でも検索できます。</p>
+                {{ form_errors(form.name) }}
             </div>
-            <div class="w-full sm:w-1/2">
-                {{ form_row(form.image) }}
+            <div>
+                {{ form_label(form.type, null, {'label_attr': {'class': label_class}}) }}
+                {{ form_widget(form.type, {'placeholder': 'すべてのタイプ', 'attr': {'class': field_class}}) }}
+                {{ form_errors(form.type) }}
             </div>
-            <div class="w-full sm:w-1/2 flex items-center">
-                {{ form_widget(form.submit, {'attr': {'class': 'bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline'}}) }}
+            <div>
+                {{ form_label(form.image, null, {'label_attr': {'class': label_class}}) }}
+                {{ form_widget(form.image, {'attr': {'class': field_class}}) }}
+                {{ form_errors(form.image) }}
+            </div>
+            <div class="lg:pt-7">
+                {{ form_widget(form.submit, {'attr': {'class': 'min-h-12 w-full rounded-xl bg-red-500 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500'}}) }}
             </div>
         </div>
         {{ form_end(form) }}
-    </div>
+    </section>
 
     {% if pokemon_cards is not empty %}
-        <div class="flex flex-wrap">
-            {% for pokemon in pokemon_cards %}
-                <div class="w-full sm:w-1/2 md:w-1/3 lg:w-1/4 xl:w-1/5 p-2">
-                    <div class="bg-white rounded-lg shadow-lg">
-                        <div class="p-4">
+        <section class="mt-10" aria-labelledby="results-title">
+            <div class="mb-5 flex items-center justify-between">
+                <h2 id="results-title" class="text-lg font-bold">検索結果 <span class="ml-2 text-sm font-normal text-slate-500">{{ pokemon_cards|length }}件</span></h2>
+                <span class="text-xs text-slate-500">図鑑番号順</span>
+            </div>
+            <div class="grid grid-cols-1 gap-4 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+                {% for pokemon in pokemon_cards %}
+                    <article class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <p class="text-xs font-medium tabular-nums text-slate-400">No. {{ '%04d'|format(pokemon.id) }}</p>
+                        <div class="my-3 flex aspect-square items-center justify-center rounded-xl bg-slate-50 p-3">
                             {% if pokemon.imageUrl is not null %}
-                                <img src="{{ pokemon.imageUrl }}" alt="{{ pokemon.name }}の画像">
+                                <img src="{{ pokemon.imageUrl }}" alt="{{ pokemon.name }}の画像" width="160" height="160" loading="lazy" class="h-full w-full object-contain">
                             {% else %}
-                                <p class="text-gray-500">画像なし</p>
+                                <p class="text-sm text-slate-400">画像なし</p>
                             {% endif %}
-                            <p>名前：{{ pokemon.name }}</p>
-                            <div class="flex flex-wrap items-center gap-1">
-                                <span>タイプ：</span>
-                                {% for type in pokemon.types %}
-                                    <span class="rounded px-2 text-sm font-bold text-white [text-shadow:0_1px_1px_rgb(0_0_0/0.6)]" style="background-color: {{ type.color }}">{{ type.name }}</span>
-                                {% endfor %}
-                            </div>
                         </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
+                        <h3 class="break-words text-base font-bold">{{ pokemon.name }}</h3>
+                        <div class="mt-3 flex flex-wrap gap-1.5" aria-label="タイプ">
+                            {% for type in pokemon.types %}
+                                <span class="rounded-md px-2 py-1 text-xs font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]" style="background-color: {{ type.color }}">{{ type.name }}</span>
+                            {% endfor %}
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="mt-8 rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
+            <h2 class="font-bold text-slate-600">{{ form.vars.submitted ? '検索条件を変えて、もう一度。' : 'どんなポケモンに出会えるかな？' }}</h2>
+            <p class="mt-3 text-sm leading-7 text-slate-500">{{ form.vars.submitted ? '英語名やタイプを確認して検索してください。' : '条件を選んで「検索」を押すと、最大10匹のポケモンを表示します。' }}</p>
+        </section>
     {% endif %}
 {% endblock %}

@@ -42,7 +42,9 @@ class SearchPokemonControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('form[name="search_pokemon"]'));
-        $this->assertSelectorNotExists('.text-gray-500');
+        $this->assertSelectorTextContains('main h2', 'どんなポケモンに出会えるかな？');
+        $this->assertSelectorExists('link[rel="stylesheet"][href^="/assets/styles/app-"]');
+        $this->assertSelectorNotExists('script[src*="cdn.tailwindcss.com"]');
     }
 
     public function test_名前で検索すると画像とタイプを表示する(): void
@@ -53,7 +55,7 @@ class SearchPokemonControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorTextContains('body', 'ポケモンが見つかりました！');
-        $this->assertSelectorTextContains('body', '名前：charizard');
+        $this->assertSelectorTextContains('article h3', 'charizard');
         $this->assertSame(
             'https://example.com/charizard-artwork.png',
             $crawler->filter('img[alt="charizardの画像"]')->attr('src'),

@@ -23,3 +23,7 @@
 採用理由: [ADR 0001](../ADR/0001-レスポンス変換と表示変換の分離.md)
 
 [資料索引へ戻る](../README.md)
+
+## CSSの配信
+
+Tailwind Bundleで `assets/styles/app.css` をビルドし、AssetMapperで配信します。[開発・ビルド手順](../../README.md#cssの開発とビルド)、[採用理由](../ADR/0003-Tailwind-Bundleの採用.md)を参照してください。

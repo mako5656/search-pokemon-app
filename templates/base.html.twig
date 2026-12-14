@@ -1,27 +1,35 @@
 <!DOCTYPE html>
-<html>
+<html lang="ja">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{% block title %}PokeAPIを使ったポケモン検索サイト{% endblock %}</title>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text></svg>">
+        <title>{% block title %}ポケモン検索{% endblock %}</title>
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>🔍</text></svg>">
         {% block stylesheets %}
+            <link rel="stylesheet" href="{{ asset('styles/app.css') }}">
         {% endblock %}
-
-        {% block javascripts %}
-        {% endblock %}
-
-        <script src="https://cdn.tailwindcss.com"></script>
+        {% block javascripts %}{% endblock %}
+            {% block importmap %}{{ importmap('app') }}{% endblock %}
     </head>
-    <body class="bg-gray-100 text-gray-800 m-10">
-        <div class="w-full md:w-2/3 mx-auto">
+    <body class="min-h-screen bg-slate-50 text-slate-800 antialiased">
+        <header class="border-b border-slate-200 bg-white">
+            <div class="mx-auto flex max-w-6xl items-center gap-3 px-5 py-5 sm:px-8">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500 text-lg text-white" aria-hidden="true">✦</span>
+                <a href="{{ path('search_pokemon') }}" class="font-bold tracking-tight focus-visible:outline-red-500">ポケモン検索</a>
+                <span class="ml-auto text-xs text-slate-500">Powered by PokeAPI</span>
+            </div>
+        </header>
+        <main class="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
             {% for message in app.flashes('success') %}
-                <div class="rounded-md p-2 border-green-300 bg-green-50 border dark:border-green-600 dark:bg-green-700 dark:text-white md-4">{{ message }}</div>
+                <div role="status" class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ message }}</div>
             {% endfor %}
             {% for message in app.flashes('error') %}
-                <div class="rounded-md p-2 border-red-300 bg-red-50 border dark:border-red-600 dark:bg-red-700 dark:text-white md-4">{{ message }}</div>
+                <div role="alert" class="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ message }}</div>
             {% endfor %}
             {% block body %}{% endblock %}
-        </div>
+        </main>
+        <footer class="mx-auto max-w-6xl px-5 pb-8 text-xs leading-6 text-slate-500 sm:px-8">
+            ポケモンのデータ・画像は PokeAPI より取得しています。
+        </footer>
     </body>
 </html>
