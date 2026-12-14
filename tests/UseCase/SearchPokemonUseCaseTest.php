@@ -13,6 +13,8 @@ use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Enum\PokemonImageEnum;
 use App\Enum\PokemonTypeEnum;
 use App\Service\PokemonTypeMatcher;
+use App\Service\PokemonCardFactory;
+use App\Exception\PokeApiException;
 use App\Service\PokemonImageSelector;
 use App\Service\PokemonTypeLabeler;
 use App\Service\PokeApiClient;
@@ -116,6 +118,22 @@ class SearchPokemonUseCaseTest extends TestCase
         $this->assertSame([1, 2, 4, 5, 6, 7, 8, 9, 10], self::ids($result));
     }
 
+    public function test_APIの障害を呼び出し元に伝える(): void
+    {
+        $this->pokeApi->fetchPokemonName('pikachu')->willThrow(new PokeApiException('接続失敗'));
+
+        $this->expectException(PokeApiException::class);
+        $this->useCase()->execute($this->input('pikachu'));
+    }
+
+    public function test_タイプの候補が空なら個別取得しない(): void
+    {
+        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::こおり)->willReturn([]);
+        $this->pokeApi->fetchPokemonId(Argument::any())->shouldNotBeCalled();
+
+        $this->assertSame([], $this->useCase()->execute($this->input(null, PokemonTypeEnum::こおり)));
+    }
+
     /**
      * @param list<PokemonCard> $cards
      *
@@ -131,8 +149,7 @@ class SearchPokemonUseCaseTest extends TestCase
         return new SearchPokemonUseCase(
             $this->pokeApi->reveal(),
             new PokemonTypeMatcher(),
-            new PokemonImageSelector(),
-            new PokemonTypeLabeler(),
+            new PokemonCardFactory(new PokemonImageSelector(), new PokemonTypeLabeler()),
         );
     }
 

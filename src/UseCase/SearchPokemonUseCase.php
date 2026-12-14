@@ -9,8 +9,7 @@ use App\DTO\SearchResult\PokemonCard;
 use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use App\Service\PokemonTypeMatcher;
-use App\Service\PokemonImageSelector;
-use App\Service\PokemonTypeLabeler;
+use App\Service\PokemonCardFactory;
 use App\Service\PokeApiClient;
 
 class SearchPokemonUseCase
@@ -23,8 +22,7 @@ class SearchPokemonUseCase
     public function __construct(
         private readonly PokeApiClient $pokeApi,
         private readonly PokemonTypeMatcher $typeMatcher,
-        private readonly PokemonImageSelector $imageSelector,
-        private readonly PokemonTypeLabeler $typeLabeler,
+        private readonly PokemonCardFactory $cardFactory,
     ) {
     }
 
@@ -82,11 +80,6 @@ class SearchPokemonUseCase
             return null;
         }
 
-        return new PokemonCard(
-            $pokemon->id,
-            $pokemon->name,
-            $this->imageSelector->select($pokemon->sprites, $input->image),
-            $this->typeLabeler->toLabels($pokemon->types),
-        );
+        return $this->cardFactory->create($pokemon, $input->image);
     }
 }

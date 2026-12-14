@@ -7,6 +7,7 @@ namespace App\Tests\Service;
 use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use App\Service\PokeApiClient;
+use App\Service\PokeApiResponseMapper;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -159,6 +160,30 @@ class PokeApiClientTest extends TestCase
         $this->pokeApi(new Response(200, [], $json))->fetchPokemonIdsByType(PokemonTypeEnum::こおり);
     }
 
+    public function test_JSONの値が配列でなければ例外を投げる(): void
+    {
+        $this->expectException(PokeApiException::class);
+        $this->expectExceptionMessage('レスポンスが想定した形ではありません');
+
+        $this->pokeApi(new Response(200, [], 'null'))->fetchPokemonId(25);
+    }
+
+    public function test_タイプが404なら空の一覧を返す(): void
+    {
+        $this->assertSame([], $this->pokeApi(new Response(404))->fetchPokemonIdsByType(PokemonTypeEnum::こおり));
+    }
+
+    public function test_画像の途中の値が配列でなくても画像なしとして扱う(): void
+    {
+        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson(['sprites' => 'invalid'])))->fetchPokemonId(25);
+
+        $this->assertNotNull($pokemon);
+        $this->assertNull($pokemon->sprites->frontDefault);
+        $this->assertNull($pokemon->sprites->dreamWorld);
+        $this->assertNull($pokemon->sprites->home);
+        $this->assertNull($pokemon->sprites->officialArtwork);
+    }
+
     private function firstRequestUri(): string
     {
         $entry = $this->history[0] ?? null;
@@ -175,7 +200,7 @@ class PokeApiClientTest extends TestCase
         return new PokeApiClient(new Client([
             'handler' => $handlerStack,
             'base_uri' => 'https://pokeapi.co/api/v2/',
-        ]));
+        ]), new PokeApiResponseMapper());
     }
 
     /**
