@@ -21,3 +21,15 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    # PokeAPI に接続する HTTP クライアント
+    pokeapi.client:
+        class: GuzzleHttp\Client
+        arguments:
+            - base_uri: 'https://pokeapi.co/api/v2/'
+              timeout: 10
+              connect_timeout: 5
+
+    App\Service\PokeAPI:
+        arguments:
+            $client: '@pokeapi.client'

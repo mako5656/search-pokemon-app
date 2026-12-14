@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Exception\PokeApiException;
 use App\Form\SearchPokemonType;
 use App\Repository\ListInfoPokemon;
 use App\UseCase\SearchPokemonInput;
@@ -28,14 +29,13 @@ class SearchPokemon extends AbstractController
 
         $listInfoPokemon = new ListInfoPokemon();
         if ($form->isSubmitted() && $form->isValid()) {
-            $listInfoPokemon = $this->searchPokemonUseCase->execute(
-                SearchPokemonInput::fromFormData($form->getData())
-            );
-
-            if ($listInfoPokemon->getId() === []) {
-                $this->addFlash('error', 'ポケモンが見つかりませんでした。');
-            } else {
-                $this->addFlash('success', 'ポケモンが見つかりました！');
+            try {
+                $listInfoPokemon = $this->searchPokemonUseCase->execute(
+                    SearchPokemonInput::fromFormData($form->getData())
+                );
+                $this->addFlashForResult($listInfoPokemon);
+            } catch (PokeApiException) {
+                $this->addFlash('error', 'PokeAPI からデータを取得できませんでした。時間をおいて、もう一度検索してください。');
             }
         }
 
@@ -46,5 +46,16 @@ class SearchPokemon extends AbstractController
             'typeColor' => $listInfoPokemon->getTypeColor(),
             'count' => count($listInfoPokemon->getId()),
         ]);
+    }
+
+    private function addFlashForResult(ListInfoPokemon $listInfoPokemon): void
+    {
+        if ($listInfoPokemon->getId() === []) {
+            $this->addFlash('error', 'ポケモンが見つかりませんでした。');
+
+            return;
+        }
+
+        $this->addFlash('success', 'ポケモンが見つかりました！');
     }
 }
