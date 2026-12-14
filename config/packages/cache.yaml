@@ -17,3 +17,18 @@
     # Namespaced pools use the above "app" backend by default
     #pools:
         #my.dedicated.cache: null
+
+framework:
+    cache:
+        pools:
+            # PokeAPI から取得した全ポケモンのデータ。ポケモンのデータはめったに変わらないので1日持つ
+            pokeapi.cache:
+                adapter: cache.app
+                default_lifetime: 86400
+
+when@test:
+    framework:
+        cache:
+            pools:
+                pokeapi.cache:
+                    adapter: cache.adapter.array

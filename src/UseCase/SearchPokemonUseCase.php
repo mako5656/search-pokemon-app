@@ -4,82 +4,45 @@ declare(strict_types=1);
 
 namespace App\UseCase;
 
-use App\DTO\PokeAPI\Pokemon;
-use App\DTO\SearchResult\PokemonCard;
-use App\Enum\PokemonTypeEnum;
+use App\DTO\SearchResult\PokemonSearchPage;
 use App\Exception\PokeApiException;
-use App\Service\PokemonTypeMatcher;
-use App\Service\PokemonCardFactory;
 use App\Service\PokeApiClient;
+use App\Service\PokemonCardFactory;
+use App\Service\PokemonFilterMatcher;
 
 class SearchPokemonUseCase
 {
-    private const int LIMIT = 10;
-
-    /** PokeAPI では、メガシンカなどのフォルム違いに 10001 以降の番号が付いている */
-    private const int FIRST_FORM_ID = 10001;
+    public const int PER_PAGE = 20;
 
     public function __construct(
         private readonly PokeApiClient $pokeApi,
-        private readonly PokemonTypeMatcher $typeMatcher,
+        private readonly PokemonFilterMatcher $filterMatcher,
         private readonly PokemonCardFactory $cardFactory,
     ) {
     }
 
     /**
-     * @return list<PokemonCard> 見つからなければ空のリスト
-     */
-    public function execute(SearchPokemonInput $input): array
-    {
-        if ($input->name !== null) {
-            $card = $this->toCard($this->pokeApi->fetchPokemonName($input->name), $input);
-
-            return $card === null ? [] : [$card];
-        }
-
-        $cards = [];
-        foreach ($this->candidateIds($input->type) as $id) {
-            $card = $this->toCard($this->pokeApi->fetchPokemonId($id), $input);
-            if ($card !== null) {
-                $cards[] = $card;
-            }
-        }
-
-        return $cards;
-    }
-
-    /**
-     * 名前の指定がない場合に表示するポケモンの図鑑番号を、図鑑番号順に LIMIT 件まで返す。
-     * タイプの指定があれば、PokeAPI の /type から番号を取り、フォルム違いを除く。
-     *
-     * @return list<int>
+     * 全ポケモンに条件を当てはめ、一致したものを図鑑番号順に並べて、指定したページの分だけ返す。
+     * 最後のページより後を指定したときは、最後のページを返す。
      *
      * @throws PokeApiException PokeAPI からデータを取得できなかった場合
      */
-    private function candidateIds(?PokemonTypeEnum $type): array
+    public function execute(SearchPokemonInput $input): PokemonSearchPage
     {
-        if ($type === null) {
-            return range(1, self::LIMIT);
+        $matched = array_values(array_filter(
+            $this->pokeApi->fetchAllPokemon(),
+            fn ($pokemon) => $this->filterMatcher->matches($pokemon, $input->filters),
+        ));
+
+        $total = count($matched);
+        $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min($input->page, $lastPage);
+
+        $cards = [];
+        foreach (array_slice($matched, ($page - 1) * self::PER_PAGE, self::PER_PAGE) as $pokemon) {
+            $cards[] = $this->cardFactory->create($pokemon, $input->image);
         }
 
-        $ids = array_filter(
-            $this->pokeApi->fetchPokemonIdsByType($type),
-            static fn (int $id) => $id < self::FIRST_FORM_ID,
-        );
-        sort($ids);
-
-        return array_slice($ids, 0, self::LIMIT);
-    }
-
-    /**
-     * @return PokemonCard|null ポケモンがいない、または条件に合わない場合は null
-     */
-    private function toCard(?Pokemon $pokemon, SearchPokemonInput $input): ?PokemonCard
-    {
-        if ($pokemon === null || !$this->typeMatcher->matches($pokemon, $input->type)) {
-            return null;
-        }
-
-        return $this->cardFactory->create($pokemon, $input->image);
+        return new PokemonSearchPage($cards, $total, $page, $lastPage);
     }
 }

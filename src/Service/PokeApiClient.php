@@ -5,80 +5,88 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\DTO\PokeAPI\Pokemon;
-use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * PokeAPI（https://pokeapi.co/docs/v2）からポケモンを取得する。
- * 接続先とタイムアウトは config/services.yaml の pokeapi.client で設定する。
+ * PokeAPI の GraphQL（https://pokeapi.co/docs/graphql）から、全ポケモンの検索に使う項目を取得する。
+ * 接続先とタイムアウトは config/services.yaml の pokeapi.client、キャッシュの期間は config/packages/cache.yaml の pokeapi.cache で設定する。
  */
 class PokeApiClient
 {
+    /**
+     * フォルム違いを除いた全ポケモン（1種類につき1匹）を図鑑番号順に取る。利用者の入力はクエリに入れない。
+     * 画像は sprites（JSON）から使う4種類の URL だけを取り出す。
+     */
+    private const string QUERY = <<<'GRAPHQL'
+        query AllPokemon {
+          pokemon(where: {is_default: {_eq: true}}, order_by: {id: asc}) {
+            id
+            name
+            height
+            weight
+            pokemonspecy {
+              id
+              generation_id
+              is_legendary
+              is_mythical
+              evolves_from_species_id
+            }
+            pokemontypes(order_by: {slot: asc}) {
+              slot
+              type { name }
+            }
+            pokemonstats {
+              base_stat
+              stat { name }
+            }
+            pokemonsprites {
+              front_default: sprites(path: "front_default")
+              dream_world: sprites(path: "other.dream_world.front_default")
+              home: sprites(path: "other.home.front_default")
+              official_artwork: sprites(path: "other[\"official-artwork\"].front_default")
+            }
+          }
+        }
+        GRAPHQL;
+
+    /** Pokemon など、キャッシュに入れる DTO の形を変えたら 1 増やす */
+    private const int CACHE_VERSION = 1;
+
     public function __construct(
         private readonly ClientInterface $client,
         private readonly PokeApiResponseMapper $responseMapper,
+        private readonly CacheInterface $cache,
     ) {
     }
 
     /**
-     * @return Pokemon|null ポケモンが存在しない場合は null
+     * 正常に取得できた結果だけをキャッシュする。取得に失敗したときは例外を投げ、キャッシュしない。
+     *
+     * @return list<Pokemon> 図鑑番号順
      *
      * @throws PokeApiException PokeAPI からデータを取得できなかった場合
      */
-    public function fetchPokemonName(string $name): ?Pokemon
+    public function fetchAllPokemon(): array
     {
-        // PokeAPI の名前は英数字とハイフンだけ（例：mr-mime）。それ以外の文字を含む名前は、
-        // 送っても 403 が返るだけなので、存在しないものとして扱う
-        if (preg_match('/\A[A-Za-z0-9-]+\z/', $name) !== 1) {
-            return null;
-        }
+        // クエリか DTO の形を変えたら、古いキャッシュを読まないようにキーも変える
+        $key = 'all_pokemon_v' . self::CACHE_VERSION . '_' . hash('xxh128', self::QUERY);
 
-        return $this->fetchPokemon($name);
+        return $this->cache->get($key, fn () => $this->requestAllPokemon());
     }
 
     /**
-     * @return Pokemon|null ポケモンが存在しない場合は null
+     * @return list<Pokemon>
      *
-     * @throws PokeApiException PokeAPI からデータを取得できなかった場合
+     * @throws PokeApiException
      */
-    public function fetchPokemonId(int $id): ?Pokemon
-    {
-        return $this->fetchPokemon((string) $id);
-    }
-
-    /**
-     * @return list<int> そのタイプを持つポケモンの図鑑番号。PokeAPI が返した順で、フォルム違い（番号 10001 以降）も含む
-     *
-     * @throws PokeApiException PokeAPI からデータを取得できなかった場合
-     */
-    public function fetchPokemonIdsByType(PokemonTypeEnum $type): array
-    {
-        $json = $this->fetchJson('type/' . $type->value);
-        if ($json === null) {
-            return [];
-        }
-
-        return $this->responseMapper->toPokemonIds($json);
-    }
-
-    private function fetchPokemon(string $idOrName): ?Pokemon
-    {
-        $json = $this->fetchJson('pokemon/' . $idOrName);
-
-        return $json === null ? null : $this->responseMapper->toPokemon($json);
-    }
-
-    /**
-     * @return array<mixed>|null 404 の場合は null
-     *
-     * @throws PokeApiException PokeAPI からデータを取得できなかった場合
-     */
-    private function fetchJson(string $path): ?array
+    private function requestAllPokemon(): array
     {
         try {
-            $response = $this->client->request('GET', $path, [
+            $response = $this->client->request('POST', '', [
+                'json' => ['query' => self::QUERY],
                 'http_errors' => false,
             ]);
         } catch (GuzzleException $e) {
@@ -86,10 +94,6 @@ class PokeApiClient
         }
 
         $statusCode = $response->getStatusCode();
-        if ($statusCode === 404) {
-            return null;
-        }
-
         if ($statusCode !== 200) {
             throw new PokeApiException(sprintf('PokeAPI がステータス %d を返しました。', $statusCode));
         }
@@ -100,10 +104,6 @@ class PokeApiClient
             throw new PokeApiException('PokeAPI のレスポンスを JSON として読めませんでした。', 0, $e);
         }
 
-        if (!is_array($json)) {
-            throw new PokeApiException('PokeAPI のレスポンスが想定した形ではありません。');
-        }
-
-        return $json;
+        return $this->responseMapper->toPokemonList($json);
     }
 }

@@ -22,17 +22,18 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
-    # PokeAPI に接続する HTTP クライアント
+    # PokeAPI の GraphQL に接続する HTTP クライアント。全ポケモンを1回で取るので（約1MB）、タイムアウトを長めにしている
     pokeapi.client:
         class: GuzzleHttp\Client
         arguments:
-            - base_uri: 'https://pokeapi.co/api/v2/'
-              timeout: 10
+            - base_uri: 'https://graphql.pokeapi.co/v1beta2'
+              timeout: 20
               connect_timeout: 5
 
     App\Service\PokeApiClient:
         arguments:
             $client: '@pokeapi.client'
+            $cache: '@pokeapi.cache'
 
 when@test:
     services:
@@ -46,5 +47,5 @@ when@test:
         pokeapi.client:
             class: GuzzleHttp\Client
             arguments:
-                - base_uri: 'https://pokeapi.co/api/v2/'
+                - base_uri: 'https://graphql.pokeapi.co/v1beta2'
                   handler: '@pokeapi.client.handler'
