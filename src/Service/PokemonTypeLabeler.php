@@ -43,7 +43,7 @@ class PokemonTypeLabeler
     {
         $labels = [];
         foreach ($pokemonTypes as $pokemonType) {
-            $name = $pokemonType->type->name;
+            $name = $pokemonType->name;
             $labels[] = new PokemonTypeLabel(
                 PokemonTypeEnum::tryFrom($name)->name ?? $name,
                 self::TYPE_COLORS[$name] ?? self::UNKNOWN_TYPE_COLOR,

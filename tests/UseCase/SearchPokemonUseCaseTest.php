@@ -4,24 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests\UseCase;
 
-use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
-use App\DTO\PokeAPI\PokemonSprites;
-use App\DTO\PokeAPI\PokemonType;
+use App\DTO\SearchQuery\NumericRange;
+use App\DTO\SearchQuery\PokemonFilters;
 use App\DTO\SearchResult\PokemonCard;
+use App\DTO\SearchResult\PokemonSearchPage;
 use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Enum\PokemonImageEnum;
 use App\Enum\PokemonTypeEnum;
-use App\Service\PokemonTypeMatcher;
+use App\Service\PokeApiClient;
 use App\Service\PokemonCardFactory;
-use App\Exception\PokeApiException;
+use App\Service\PokemonFilterMatcher;
 use App\Service\PokemonImageSelector;
 use App\Service\PokemonTypeLabeler;
-use App\Service\PokeApiClient;
+use App\Tests\Support\PokemonFixture;
 use App\UseCase\SearchPokemonInput;
 use App\UseCase\SearchPokemonUseCase;
 use PHPUnit\Framework\TestCase;
-use Prophecy\Argument;
 use Prophecy\PhpUnit\ProphecyTrait;
 use Prophecy\Prophecy\ObjectProphecy;
 
@@ -37,149 +36,111 @@ class SearchPokemonUseCaseTest extends TestCase
         $this->pokeApi = $this->prophesize(PokeApiClient::class);
     }
 
-    public function test_名前で検索すると一致したポケモンを返す(): void
+    public function test_一致したポケモンをカードにする(): void
     {
-        $this->pokeApi->fetchPokemonName('pikachu')->willReturn(self::pokemon(25, 'pikachu', 'electric'));
+        $this->pokeApi->fetchAllPokemon()->willReturn([
+            PokemonFixture::create(id: 25, name: 'pikachu', types: ['electric']),
+            PokemonFixture::create(id: 26, name: 'raichu', types: ['electric']),
+        ]);
 
-        $result = $this->useCase()->execute($this->input('pikachu'));
+        $result = $this->execute(new PokemonFilters(name: 'pikachu'));
 
         $this->assertEquals(
-            [new PokemonCard(25, 'pikachu', 'https://example.com/25.png', [new PokemonTypeLabel('でんき', '#F7D02C')])],
+            new PokemonSearchPage(
+                [new PokemonCard(25, 'pikachu', 'https://example.com/25.png', [new PokemonTypeLabel('でんき', '#F7D02C')])],
+                1,
+                1,
+                1,
+            ),
             $result,
         );
     }
 
-    public function test_存在しない名前で検索すると空の結果を返す(): void
+    public function test_一致しなければ0件を返す(): void
     {
-        $this->pokeApi->fetchPokemonName('notapokemon')->willReturn(null);
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokemonUpTo(30));
 
-        $result = $this->useCase()->execute($this->input('notapokemon'));
+        $result = $this->execute(new PokemonFilters(name: 'notapokemon'));
 
-        $this->assertSame([], $result);
+        $this->assertSame([], $result->cards);
+        $this->assertSame(0, $result->total);
+        $this->assertSame(1, $result->lastPage);
     }
 
-    public function test_名前で検索してタイプが一致しなければ空の結果を返す(): void
+    public function test_20番目より後のポケモンだけが一致しても見つける(): void
     {
-        $this->pokeApi->fetchPokemonName('pikachu')->willReturn(self::pokemon(25, 'pikachu', 'electric'));
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokemonUpTo(1025, static fn (int $id) => $id === 1000 ? ['ice'] : ['normal']));
 
-        $result = $this->useCase()->execute($this->input('pikachu', PokemonTypeEnum::ほのお));
+        $result = $this->execute(new PokemonFilters(types: [PokemonTypeEnum::こおり]));
 
-        $this->assertSame([], $result);
+        $this->assertSame([1000], self::ids($result));
+        $this->assertSame(1, $result->total);
     }
 
-    public function test_名前がなければ図鑑番号順に10件を返す(): void
+    public function test_一致した結果を1ページ20件に分ける(): void
     {
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'normal')
-        );
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokemonUpTo(50, static fn (int $id) => $id % 2 === 0 ? ['fire'] : ['water']));
+        $filters = new PokemonFilters(types: [PokemonTypeEnum::ほのお]);
 
-        $result = $this->useCase()->execute($this->input(null));
+        $first = $this->execute($filters, 1);
+        $second = $this->execute($filters, 2);
 
-        $this->assertSame(range(1, 10), self::ids($result));
-        $this->pokeApi->fetchPokemonId(11)->shouldNotHaveBeenCalled();
+        $this->assertSame(25, $first->total);
+        $this->assertSame(2, $first->lastPage);
+        $this->assertSame(range(2, 40, 2), self::ids($first));
+        $this->assertSame(range(42, 50, 2), self::ids($second));
     }
 
-    public function test_名前がなくタイプを指定するとタイプの一覧から図鑑番号順に10件を返す(): void
+    public function test_最後のページより後を指定すると最後のページを返す(): void
     {
-        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::こおり)->willReturn(
-            [10285, 124, 87, 91, 131, 144, 215, 220, 221, 225, 238, 361, 362]
-        );
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'ice')
-        );
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokemonUpTo(45));
 
-        $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::こおり));
+        $result = $this->execute(new PokemonFilters(), 99);
 
-        $this->assertSame([87, 91, 124, 131, 144, 215, 220, 221, 225, 238], self::ids($result));
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->shouldHaveBeenCalledTimes(10);
-        $this->pokeApi->fetchPokemonId(10285)->shouldNotHaveBeenCalled();
+        $this->assertSame(3, $result->page);
+        $this->assertSame(range(41, 45), self::ids($result));
     }
 
-    public function test_タイプの一覧が10件未満ならあるだけ返す(): void
+    public function test_複数の条件をすべて満たすものだけを返す(): void
     {
-        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::フェアリー)->willReturn([35, 36, 10001]);
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'fairy')
-        );
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokemonUpTo(30, static fn (int $id) => $id <= 10 ? ['fire'] : ['water']));
 
-        $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::フェアリー));
+        $result = $this->execute(new PokemonFilters(types: [PokemonTypeEnum::ほのお], ranges: ['id' => new NumericRange(5)]));
 
-        $this->assertSame([35, 36], self::ids($result));
+        $this->assertSame(range(5, 10), self::ids($result));
     }
 
-    public function test_取得できなかったポケモンは結果に含めない(): void
+    private function execute(PokemonFilters $filters, int $page = 1): PokemonSearchPage
     {
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id === 3 ? null : 'normal')
-        );
-
-        $result = $this->useCase()->execute($this->input(null));
-
-        $this->assertSame([1, 2, 4, 5, 6, 7, 8, 9, 10], self::ids($result));
-    }
-
-    public function test_APIの障害を呼び出し元に伝える(): void
-    {
-        $this->pokeApi->fetchPokemonName('pikachu')->willThrow(new PokeApiException('接続失敗'));
-
-        $this->expectException(PokeApiException::class);
-        $this->useCase()->execute($this->input('pikachu'));
-    }
-
-    public function test_タイプの候補が空なら個別取得しない(): void
-    {
-        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::こおり)->willReturn([]);
-        $this->pokeApi->fetchPokemonId(Argument::any())->shouldNotBeCalled();
-
-        $this->assertSame([], $this->useCase()->execute($this->input(null, PokemonTypeEnum::こおり)));
-    }
-
-    /**
-     * @param list<PokemonCard> $cards
-     *
-     * @return list<int>
-     */
-    private static function ids(array $cards): array
-    {
-        return array_map(static fn (PokemonCard $card) => $card->id, $cards);
-    }
-
-    private function useCase(): SearchPokemonUseCase
-    {
-        return new SearchPokemonUseCase(
+        $useCase = new SearchPokemonUseCase(
             $this->pokeApi->reveal(),
-            new PokemonTypeMatcher(),
+            new PokemonFilterMatcher(),
             new PokemonCardFactory(new PokemonImageSelector(), new PokemonTypeLabeler()),
         );
-    }
 
-    private function input(?string $name, ?PokemonTypeEnum $type = null): SearchPokemonInput
-    {
-        return new SearchPokemonInput($name, $type, PokemonImageEnum::デフォルト);
+        return $useCase->execute(new SearchPokemonInput($filters, PokemonImageEnum::デフォルト, $page));
     }
 
     /**
-     * fetchPokemonId() に渡された図鑑番号のポケモンを作る。$typeOf が null を返したら、ポケモンが存在しないものとする。
+     * 図鑑番号 1 から $last までのポケモンを作る。
      *
-     * @param array<mixed> $args
-     * @param callable(int): ?string $typeOf
+     * @param (callable(int): list<string>)|null $typesOf
+     *
+     * @return list<Pokemon>
      */
-    private static function pokemonWithId(array $args, callable $typeOf): ?Pokemon
+    private static function pokemonUpTo(int $last, ?callable $typesOf = null): array
     {
-        $id = $args[0] ?? null;
-        self::assertIsInt($id);
-        $type = $typeOf($id);
-
-        return $type === null ? null : self::pokemon($id, 'pokemon' . $id, $type);
+        return array_map(
+            static fn (int $id) => PokemonFixture::create(id: $id, types: $typesOf === null ? ['normal'] : $typesOf($id)),
+            range(1, $last),
+        );
     }
 
-    private static function pokemon(int $id, string $name, string $type): Pokemon
+    /**
+     * @return list<int>
+     */
+    private static function ids(PokemonSearchPage $page): array
     {
-        return new Pokemon(
-            $id,
-            $name,
-            [new PokemonType(1, new NamedAPIResource($type, 'https://pokeapi.co/api/v2/type/' . $type . '/'))],
-            new PokemonSprites('https://example.com/' . $id . '.png', null, null, null),
-        );
+        return array_map(static fn (PokemonCard $card) => $card->id, $page->cards);
     }
 }

@@ -3,7 +3,7 @@
 ## 技術構成
 
 - PHP 8.5 / Symfony 8.2 / Twig。画面のスタイルは TailwindCSS 4（SymfonyCasts Tailwind Bundle + AssetMapperでビルド）。DB は使わない。アプリはリポジトリ直下に置く。
-- ポケモンのデータは [PokeAPI](https://pokeapi.co/) から取得する。公式の REST API（`https://pokeapi.co/api/v2/`）を Guzzle で直接呼び、レスポンスは `src/DTO/PokeAPI/` の DTO に詰める。接続先とタイムアウトは`config/services.yaml`の`pokeapi.client`で設定する。
+- ポケモンのデータは [PokeAPI](https://pokeapi.co/) から取得する。公式の GraphQL（`https://graphql.pokeapi.co/v1beta2`）を Guzzle で直接呼び、全ポケモンを1回で取得して`src/DTO/PokeAPI/`の DTO に詰め、条件はアプリ側で当てはめる。接続先とタイムアウトは`config/services.yaml`の`pokeapi.client`、キャッシュの期間は`config/packages/cache.yaml`の`pokeapi.cache`で設定する。利用者の入力を GraphQL のクエリ文字列に連結しない。
 - テストは PHPUnit と Prophecy、整形は PHP CS Fixer（`.php-cs-fixer.dist.php`、PSR-2）を使う。
 - 依存管理は Composer に統一する。別の言語で書く補助ツールは、置き場所と依存を分ける。
 - CSSは`php bin/console tailwind:build`で生成し、開発中は別ターミナルで`composer assets:watch`を実行する。本番用は`composer assets:build`（CSS生成→AssetMapperコンパイル）。
@@ -18,7 +18,7 @@
 - PHP ファイルは`declare(strict_types=1);`で始める。ルートはコントローラーの属性で定義する。
 - 処理は Controller → UseCase（`src/UseCase/`）→ Service（`src/Service/`）の順に呼ぶ。Controller はリクエストの受け取り・フォーム・フラッシュメッセージ・描画だけを担当し、検索などの処理の流れは UseCase に書く。外部 API の呼び出しや個別の変換は Service に置く。
 - `.env.local`・`.env.*.local`、認証情報、実データ、依存ライブラリ（`vendor/`）、キャッシュとログ（`var/`）はコミットしない。`.env`と`.env.test`は Symfony の慣習どおりコミットするので、秘密の値は`.env.local`に書く。
-- テストから PokeAPI を呼び出さない。PokeAPI を使うクラスは Prophecy でモックする。画面のテスト（WebTestCase）では`PokeApiClient`をコンテナーで差し替える。テスト環境の`pokeapi.client`は通信しない設定（`config/services.yaml`の`when@test`）なので、差し替え忘れはテストの失敗になる。動作確認で PokeAPI を何度も呼ぶときは、回数を絞る。
+- テストから PokeAPI を呼び出さない。PokeAPI を使うクラスは Prophecy でモックする。画面のテスト（WebTestCase）では`PokeApiClient`をコンテナーで差し替える。テスト環境の`pokeapi.client`は通信しない設定（`config/services.yaml`の`when@test`）なので、差し替え忘れはテストの失敗になる。動作確認で PokeAPI を何度も呼ぶときは、回数を絞る（取得結果は1日キャッシュされる。取り直すときは`php bin/console cache:pool:clear pokeapi.cache`）。
 - 仕様・構成を決めたら`docs/`の該当資料を更新し、判断の理由は ADR に記録する（[資料の置き方](docs/README.md#資料の置き方)）。
 - 仕様・設計・参考資料は構成整理だけで削除しない。実行手順が変わった場合は資料と索引のリンクを更新する。
 - 画面を変更したら、PC・スマホの表示をブラウザーで確認する。

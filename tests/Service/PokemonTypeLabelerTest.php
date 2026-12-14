@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
-use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\PokemonType;
 use App\DTO\SearchResult\PokemonTypeLabel;
 use App\Service\PokemonTypeLabeler;
@@ -32,6 +31,6 @@ class PokemonTypeLabelerTest extends TestCase
 
     private static function type(int $slot, string $name): PokemonType
     {
-        return new PokemonType($slot, new NamedAPIResource($name, 'https://pokeapi.co/api/v2/type/' . $name . '/'));
+        return new PokemonType($slot, $name);
     }
 }

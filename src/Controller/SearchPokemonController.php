@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\DTO\SearchResult\PokemonCard;
+use App\DTO\SearchResult\PokemonSearchPage;
 use App\Exception\PokeApiException;
 use App\Form\SearchPokemonType;
 use App\UseCase\SearchPokemonInput;
@@ -27,13 +27,13 @@ class SearchPokemonController extends AbstractController
         $form = $this->createForm(SearchPokemonType::class);
         $form->handleRequest($request);
 
-        $pokemonCards = [];
+        $result = null;
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $pokemonCards = $this->searchPokemonUseCase->execute(
+                $result = $this->searchPokemonUseCase->execute(
                     SearchPokemonInput::fromFormData($form->getData())
                 );
-                $this->addFlashForResult($pokemonCards);
+                $this->addFlashForResult($result);
             } catch (PokeApiException) {
                 $this->addFlash('error', 'PokeAPI からデータを取得できませんでした。時間をおいて、もう一度検索してください。');
             }
@@ -41,16 +41,13 @@ class SearchPokemonController extends AbstractController
 
         return $this->render('search_pokemon/index.html.twig', [
             'form' => $form->createView(),
-            'pokemon_cards' => $pokemonCards,
+            'result' => $result,
         ]);
     }
 
-    /**
-     * @param list<PokemonCard> $pokemonCards
-     */
-    private function addFlashForResult(array $pokemonCards): void
+    private function addFlashForResult(PokemonSearchPage $result): void
     {
-        if ($pokemonCards === []) {
+        if ($result->total === 0) {
             $this->addFlash('error', 'ポケモンが見つかりませんでした。');
 
             return;

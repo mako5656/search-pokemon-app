@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
-use App\Enum\PokemonTypeEnum;
+use App\Enum\EvolutionStage;
 use App\Exception\PokeApiException;
 use App\Service\PokeApiClient;
 use App\Service\PokeApiResponseMapper;
@@ -18,6 +18,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * @phpstan-type HistoryEntry array{request: RequestInterface, response: ResponseInterface|null, error: mixed, options: array<mixed>}
@@ -31,93 +32,118 @@ class PokeApiClientTest extends TestCase
      */
     private array|\ArrayAccess $history = [];
 
-    public function test_名前で取得するとポケモンを返す(): void
+    public function test_GraphQLのクエリをPOSTで送る(): void
     {
-        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('pikachu');
+        $this->pokeApi(new Response(200, [], $this->json([self::row(1)])))->fetchAllPokemon();
 
-        $this->assertNotNull($pokemon);
-        $this->assertSame(25, $pokemon->id);
-        $this->assertSame('pikachu', $pokemon->name);
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/pikachu', $this->firstRequestUri());
+        $request = $this->request(0);
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('https://graphql.pokeapi.co/v1beta2', (string) $request->getUri());
+        $body = json_decode((string) $request->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($body);
+        $this->assertIsString($body['query'] ?? null);
+        $this->assertStringContainsString('is_default: {_eq: true}', $body['query']);
     }
 
-    public function test_番号で取得するとポケモンを返す(): void
+    public function test_ポケモンの項目を読み取る(): void
     {
-        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonId(25);
+        $pokemon = $this->pokeApi(new Response(200, [], $this->json([self::row(6)])))->fetchAllPokemon()[0];
 
-        $this->assertSame(25, $pokemon?->id);
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/25', $this->firstRequestUri());
+        $this->assertSame(6, $pokemon->id);
+        $this->assertSame('pokemon6', $pokemon->name);
+        $this->assertSame(['fire', 'flying'], array_map(static fn ($type) => $type->name, $pokemon->types));
+        $this->assertSame(1.7, $pokemon->heightMetres());
+        $this->assertSame(90.5, $pokemon->weightKilograms());
+        $this->assertSame(78, $pokemon->stats['hp']);
+        $this->assertSame(534, $pokemon->statTotal());
+        $this->assertSame(1, $pokemon->generation);
+        $this->assertFalse($pokemon->legendary);
+        $this->assertTrue($pokemon->mythical);
+        $this->assertSame('https://example.com/6.png', $pokemon->sprites->frontDefault);
+        $this->assertNull($pokemon->sprites->dreamWorld);
+        $this->assertSame('https://example.com/6-artwork.png', $pokemon->sprites->officialArtwork);
     }
 
-    public function test_ハイフンを含む名前で取得できる(): void
+    public function test_進化の段階を進化前と進化先の有無から決める(): void
     {
-        $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('mr-mime');
+        $rows = [
+            self::row(1),
+            self::row(2, evolvesFrom: 1),
+            self::row(3, evolvesFrom: 2),
+            self::row(128),
+            self::row(172),
+            self::row(25, evolvesFrom: 172),
+        ];
 
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/mr-mime', $this->firstRequestUri());
+        $stages = [];
+        foreach ($this->pokeApi(new Response(200, [], $this->json($rows)))->fetchAllPokemon() as $pokemon) {
+            $stages[$pokemon->id] = $pokemon->evolutionStage;
+        }
+
+        $this->assertSame([
+            1 => EvolutionStage::進化前,
+            2 => EvolutionStage::中間,
+            3 => EvolutionStage::最終,
+            128 => EvolutionStage::進化しない,
+            172 => EvolutionStage::進化前,
+            25 => EvolutionStage::最終,
+        ], $stages);
     }
 
-    public function test_英数字とハイフン以外を含む名前はAPIを呼ばずにnullを返す(): void
+    public function test_画像がなければnullにする(): void
     {
-        $pokeApi = $this->pokeApi(new Response(200, [], $this->pokemonJson()));
+        $row = self::row(1);
+        $row['pokemonsprites'] = [];
 
-        $this->assertNull($pokeApi->fetchPokemonName('../type/fire'));
-        $this->assertNull($pokeApi->fetchPokemonName('pika chu'));
-        $this->assertNull($pokeApi->fetchPokemonName('ピカチュウ'));
-        $this->assertSame([], $this->history);
-    }
+        $pokemon = $this->pokeApi(new Response(200, [], $this->json([$row])))->fetchAllPokemon()[0];
 
-    public function test_タイプと画像を読み取る(): void
-    {
-        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('pikachu');
-
-        $this->assertNotNull($pokemon);
-        $this->assertCount(1, $pokemon->types);
-        $this->assertSame(1, $pokemon->types[0]->slot);
-        $this->assertSame('electric', $pokemon->types[0]->type->name);
-        $this->assertSame('https://example.com/front_default.png', $pokemon->sprites->frontDefault);
-        $this->assertSame('https://example.com/dream_world.svg', $pokemon->sprites->dreamWorld);
-        $this->assertSame('https://example.com/home.png', $pokemon->sprites->home);
+        $this->assertNull($pokemon->sprites->frontDefault);
         $this->assertNull($pokemon->sprites->officialArtwork);
     }
 
-    public function test_画像の項目がなければnullにする(): void
+    public function test_取得した結果をキャッシュして2回目は送らない(): void
     {
-        $json = $this->pokemonJson(['sprites' => ['front_default' => null]]);
-        $pokemon = $this->pokeApi(new Response(200, [], $json))->fetchPokemonName('pikachu');
+        $pokeApi = $this->pokeApi(new Response(200, [], $this->json([self::row(1)])));
 
-        $this->assertNotNull($pokemon);
-        $this->assertNull($pokemon->sprites->frontDefault);
-        $this->assertNull($pokemon->sprites->dreamWorld);
+        $pokeApi->fetchAllPokemon();
+        $second = $pokeApi->fetchAllPokemon();
+
+        $this->assertSame(1, $this->requestCount());
+        $this->assertSame(1, $second[0]->id);
     }
 
-    public function test_idが数値でなければ例外を投げる(): void
+    public function test_失敗した結果はキャッシュしない(): void
+    {
+        $pokeApi = $this->pokeApi(new Response(503), new Response(200, [], $this->json([self::row(1)])));
+
+        try {
+            $pokeApi->fetchAllPokemon();
+            $this->fail('例外が投げられていません。');
+        } catch (PokeApiException) {
+        }
+
+        $this->assertSame(1, $pokeApi->fetchAllPokemon()[0]->id);
+        $this->assertSame(2, $this->requestCount());
+    }
+
+    public function test_GraphQLのerrorsがあればdataがあっても例外を投げる(): void
     {
         $this->expectException(PokeApiException::class);
-        $this->expectExceptionMessage('id が想定した形ではありません');
+        $this->expectExceptionMessage('field not found');
 
-        $this->pokeApi(new Response(200, [], $this->pokemonJson(['id' => '25'])))->fetchPokemonName('pikachu');
+        $json = json_encode([
+            'data' => ['pokemon' => [self::row(1)]],
+            'errors' => [['message' => 'field not found']],
+        ], JSON_THROW_ON_ERROR);
+        $this->pokeApi(new Response(200, [], $json))->fetchAllPokemon();
     }
 
-    public function test_タイプの形が違えば例外を投げる(): void
-    {
-        $this->expectException(PokeApiException::class);
-        $this->expectExceptionMessage('types.type.name が想定した形ではありません');
-
-        $json = $this->pokemonJson(['types' => [['slot' => 1, 'type' => ['url' => 'https://pokeapi.co/api/v2/type/13/']]]]);
-        $this->pokeApi(new Response(200, [], $json))->fetchPokemonName('pikachu');
-    }
-
-    public function test_404ならnullを返す(): void
-    {
-        $this->assertNull($this->pokeApi(new Response(404))->fetchPokemonName('notapokemon'));
-    }
-
-    public function test_404以外のエラーなら例外を投げる(): void
+    public function test_200以外なら例外を投げる(): void
     {
         $this->expectException(PokeApiException::class);
         $this->expectExceptionMessage('ステータス 503');
 
-        $this->pokeApi(new Response(503))->fetchPokemonName('pikachu');
+        $this->pokeApi(new Response(503))->fetchAllPokemon();
     }
 
     public function test_接続できなければ例外を投げる(): void
@@ -125,7 +151,7 @@ class PokeApiClientTest extends TestCase
         $this->expectException(PokeApiException::class);
         $this->expectExceptionMessage('接続できませんでした');
 
-        $this->pokeApi(new ConnectException('timeout', new Request('GET', 'pokemon/pikachu')))->fetchPokemonName('pikachu');
+        $this->pokeApi(new ConnectException('timeout', new Request('POST', '')))->fetchAllPokemon();
     }
 
     public function test_JSONでなければ例外を投げる(): void
@@ -133,95 +159,105 @@ class PokeApiClientTest extends TestCase
         $this->expectException(PokeApiException::class);
         $this->expectExceptionMessage('JSON');
 
-        $this->pokeApi(new Response(200, [], '<html>'))->fetchPokemonName('pikachu');
+        $this->pokeApi(new Response(200, [], '<html>'))->fetchAllPokemon();
     }
 
-    public function test_タイプで取得すると図鑑番号の一覧を返す(): void
-    {
-        $json = json_encode(['pokemon' => [
-            ['slot' => 2, 'pokemon' => ['name' => 'dewgong', 'url' => 'https://pokeapi.co/api/v2/pokemon/87/']],
-            ['slot' => 1, 'pokemon' => ['name' => 'froslass-mega', 'url' => 'https://pokeapi.co/api/v2/pokemon/10285/']],
-        ]], JSON_THROW_ON_ERROR);
-
-        $ids = $this->pokeApi(new Response(200, [], $json))->fetchPokemonIdsByType(PokemonTypeEnum::こおり);
-
-        $this->assertSame([87, 10285], $ids);
-        $this->assertSame('https://pokeapi.co/api/v2/type/ice', $this->firstRequestUri());
-    }
-
-    public function test_タイプの一覧のURLから番号を読めなければ例外を投げる(): void
+    public function test_dataがなければ例外を投げる(): void
     {
         $this->expectException(PokeApiException::class);
-        $this->expectExceptionMessage('pokemon.pokemon.url が想定した形ではありません');
+        $this->expectExceptionMessage('data が想定した形ではありません');
 
-        $json = json_encode(['pokemon' => [
-            ['slot' => 1, 'pokemon' => ['name' => 'dewgong', 'url' => 'https://pokeapi.co/api/v2/pokemon/dewgong/']],
-        ]], JSON_THROW_ON_ERROR);
-        $this->pokeApi(new Response(200, [], $json))->fetchPokemonIdsByType(PokemonTypeEnum::こおり);
+        $this->pokeApi(new Response(200, [], '{"data":null}'))->fetchAllPokemon();
     }
 
-    public function test_JSONの値が配列でなければ例外を投げる(): void
+    public function test_項目の型が違えば例外を投げる(): void
     {
         $this->expectException(PokeApiException::class);
-        $this->expectExceptionMessage('レスポンスが想定した形ではありません');
+        $this->expectExceptionMessage('pokemonspecy.is_legendary が想定した形ではありません');
 
-        $this->pokeApi(new Response(200, [], 'null'))->fetchPokemonId(25);
-    }
-
-    public function test_タイプが404なら空の一覧を返す(): void
-    {
-        $this->assertSame([], $this->pokeApi(new Response(404))->fetchPokemonIdsByType(PokemonTypeEnum::こおり));
-    }
-
-    public function test_画像の途中の値が配列でなくても画像なしとして扱う(): void
-    {
-        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson(['sprites' => 'invalid'])))->fetchPokemonId(25);
-
-        $this->assertNotNull($pokemon);
-        $this->assertNull($pokemon->sprites->frontDefault);
-        $this->assertNull($pokemon->sprites->dreamWorld);
-        $this->assertNull($pokemon->sprites->home);
-        $this->assertNull($pokemon->sprites->officialArtwork);
-    }
-
-    private function firstRequestUri(): string
-    {
-        $entry = $this->history[0] ?? null;
-        $this->assertNotNull($entry, 'リクエストが送られていません。');
-
-        return (string) $entry['request']->getUri();
-    }
-
-    private function pokeApi(ResponseInterface|\Throwable $response): PokeApiClient
-    {
-        $handlerStack = HandlerStack::create(new MockHandler([$response]));
-        $handlerStack->push(Middleware::history($this->history));
-
-        return new PokeApiClient(new Client([
-            'handler' => $handlerStack,
-            'base_uri' => 'https://pokeapi.co/api/v2/',
-        ]), new PokeApiResponseMapper());
+        $row = self::row(1);
+        $row['pokemonspecy']['is_legendary'] = 'false';
+        $this->pokeApi(new Response(200, [], $this->json([$row])))->fetchAllPokemon();
     }
 
     /**
-     * @param array<string, mixed> $overrides
+     * GraphQL が返す pokemon の1行。id 6 だけ、リザードンに近い値にしている。
+     *
+     * @return array{id: int, name: string, height: int, weight: int, pokemonspecy: array<string, mixed>, pokemontypes: list<mixed>, pokemonstats: list<mixed>, pokemonsprites: list<mixed>}
      */
-    private function pokemonJson(array $overrides = []): string
+    private static function row(int $id, ?int $evolvesFrom = null): array
     {
-        return json_encode(array_replace([
-            'id' => 25,
-            'name' => 'pikachu',
-            'sprites' => [
-                'front_default' => 'https://example.com/front_default.png',
-                'other' => [
-                    'dream_world' => ['front_default' => 'https://example.com/dream_world.svg'],
-                    'home' => ['front_default' => 'https://example.com/home.png'],
-                    'official-artwork' => ['front_default' => null],
-                ],
+        $stats = $id === 6
+            ? ['hp' => 78, 'attack' => 84, 'defense' => 78, 'special-attack' => 109, 'special-defense' => 85, 'speed' => 100]
+            : ['hp' => 50, 'attack' => 50, 'defense' => 50, 'special-attack' => 50, 'special-defense' => 50, 'speed' => 50];
+
+        return [
+            'id' => $id,
+            'name' => 'pokemon' . $id,
+            'height' => $id === 6 ? 17 : 4,
+            'weight' => $id === 6 ? 905 : 60,
+            'pokemonspecy' => [
+                'id' => $id,
+                'generation_id' => 1,
+                'is_legendary' => false,
+                'is_mythical' => $id === 6,
+                'evolves_from_species_id' => $evolvesFrom,
             ],
-            'types' => [
-                ['slot' => 1, 'type' => ['name' => 'electric', 'url' => 'https://pokeapi.co/api/v2/type/13/']],
-            ],
-        ], $overrides), JSON_THROW_ON_ERROR);
+            'pokemontypes' => $id === 6
+                ? [['slot' => 1, 'type' => ['name' => 'fire']], ['slot' => 2, 'type' => ['name' => 'flying']]]
+                : [['slot' => 1, 'type' => ['name' => 'normal']]],
+            'pokemonstats' => array_map(
+                static fn (string $name, int $value) => ['base_stat' => $value, 'stat' => ['name' => $name]],
+                array_keys($stats),
+                array_values($stats),
+            ),
+            'pokemonsprites' => [[
+                'front_default' => 'https://example.com/' . $id . '.png',
+                'dream_world' => null,
+                'home' => null,
+                'official_artwork' => 'https://example.com/' . $id . '-artwork.png',
+            ]],
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     */
+    private function json(array $rows): string
+    {
+        return json_encode(['data' => ['pokemon' => $rows]], JSON_THROW_ON_ERROR);
+    }
+
+    private function requestCount(): int
+    {
+        $count = 0;
+        while (isset($this->history[$count])) {
+            ++$count;
+        }
+
+        return $count;
+    }
+
+    private function request(int $index): RequestInterface
+    {
+        $entry = $this->history[$index] ?? null;
+        $this->assertNotNull($entry, 'リクエストが送られていません。');
+
+        return $entry['request'];
+    }
+
+    private function pokeApi(ResponseInterface|\Throwable ...$responses): PokeApiClient
+    {
+        $handlerStack = HandlerStack::create(new MockHandler($responses));
+        $handlerStack->push(Middleware::history($this->history));
+
+        return new PokeApiClient(
+            new Client([
+                'handler' => $handlerStack,
+                'base_uri' => 'https://graphql.pokeapi.co/v1beta2',
+            ]),
+            new PokeApiResponseMapper(),
+            new ArrayAdapter(),
+        );
     }
 }

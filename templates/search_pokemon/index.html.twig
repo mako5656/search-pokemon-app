@@ -1,50 +1,106 @@
 {% extends 'base.html.twig' %}
 
+{% macro range(form, key, field_class, label_class) %}
+    {% set min = attribute(form, key ~ '_min') %}
+    {% set max = attribute(form, key ~ '_max') %}
+    {% set label = min.vars.label|split('（以上）')|first %}
+    <fieldset>
+        <legend class="{{ label_class }}">{{ label }}</legend>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div class="min-w-0">
+                {{ form_widget(min, {'attr': {'class': field_class, 'placeholder': '以上', 'aria-label': label ~ '：この値以上'}}) }}
+            </div>
+            <span class="text-slate-400" aria-hidden="true">〜</span>
+            <div class="min-w-0">
+                {{ form_widget(max, {'attr': {'class': field_class, 'placeholder': '以下', 'aria-label': label ~ '：この値以下'}}) }}
+            </div>
+        </div>
+        <div class="mt-1 text-sm text-red-600">{{ form_errors(min) }}{{ form_errors(max) }}</div>
+    </fieldset>
+{% endmacro %}
+
+{% macro select(input, field_class, label_class) %}
+    <div>
+        {{ form_label(input, null, {'label_attr': {'class': label_class}}) }}
+        {{ form_widget(input, {'placeholder': input.vars.required ? false : '指定なし', 'attr': {'class': field_class}}) }}
+        <div class="text-sm text-red-600">{{ form_errors(input) }}</div>
+    </div>
+{% endmacro %}
+
 {% block body %}
     <div class="mb-8">
         <p class="mb-3 text-xs font-bold tracking-widest text-red-500">POKÉMON FINDER</p>
-        <h1 class="text-2xl font-bold leading-relaxed tracking-tight sm:text-4xl"><span class="inline-block">お気に入りの一匹を</span><span class="inline-block">探そう。</span></h1>
-        <p class="mt-4 text-sm leading-7 text-slate-500">名前やタイプでポケモンを検索。画像の種類を変えて、いろいろな姿を楽しめます。</p>
+        <h1 class="text-2xl font-bold leading-relaxed tracking-tight sm:text-4xl"><span class="inline-block">あのポケモンを</span><span class="inline-block">思い出そう。</span></h1>
+        <p class="mt-4 text-sm leading-7 text-slate-500">名前が出てこなくても大丈夫。覚えている特徴だけ選んで、全ポケモンから探せます。</p>
     </div>
 
     {% set field_class = 'block min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base text-slate-800 shadow-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100' %}
     {% set label_class = 'mb-2 block text-sm font-semibold text-slate-700' %}
+    {# ページ番号は URL からだけ受け取る。フォームに出さないので、条件を変えて検索すると 1 ページ目に戻る #}
+    {% do form.page.setRendered %}
     <section aria-label="検索条件" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        {{ form_start(form, {'attr': {'novalidate': 'novalidate'}}) }}
-        {{ form_errors(form) }}
-        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1.4fr_auto] lg:items-start">
+        {{ form_start(form, {'action': path('search_pokemon'), 'attr': {'novalidate': 'novalidate'}}) }}
+        <div class="text-sm text-red-600">{{ form_errors(form) }}</div>
+        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
             <div>
                 {{ form_label(form.name, null, {'label_attr': {'class': label_class}}) }}
-                {{ form_widget(form.name, {'attr': {'class': field_class, 'placeholder': '例：pikachu', 'aria-describedby': 'name-help', 'autocapitalize': 'none', 'spellcheck': 'false'}}) }}
-                <p id="name-help" class="mt-2 text-xs leading-5 text-slate-500">英語名で入力してください。空欄でも検索できます。</p>
+                {{ form_widget(form.name, {'attr': {'class': field_class, 'placeholder': '例：pika', 'aria-describedby': 'name-help', 'autocapitalize': 'none', 'spellcheck': 'false'}}) }}
+                <p id="name-help" class="mt-2 text-xs leading-5 text-slate-500">英語名の一部でも探せます。空欄でも検索できます。</p>
                 {{ form_errors(form.name) }}
             </div>
-            <div>
-                {{ form_label(form.type, null, {'label_attr': {'class': label_class}}) }}
-                {{ form_widget(form.type, {'placeholder': 'すべてのタイプ', 'attr': {'class': field_class}}) }}
-                {{ form_errors(form.type) }}
+            {{ _self.select(form.type, field_class, label_class) }}
+            {{ _self.select(form.type2, field_class, label_class) }}
+            {{ _self.select(form.type_mode, field_class, label_class) }}
+            {{ _self.select(form.image, field_class, label_class) }}
+        </div>
+        <p class="mt-3 text-xs leading-6 text-slate-500">すべての条件は任意です。タイプを2つ選ぶと「両方を持つ」か「どちらかを持つ」で探します。タイプの順番は問いません。</p>
+
+        <div class="mt-6 border-t border-slate-100 pt-6">
+            <h2 class="mb-4 text-base font-bold">覚えている特徴</h2>
+            <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {% for field in ['generation', 'type_count', 'rarity', 'evolution'] %}
+                    {{ _self.select(attribute(form, field), field_class, label_class) }}
+                {% endfor %}
             </div>
-            <div>
-                {{ form_label(form.image, null, {'label_attr': {'class': label_class}}) }}
-                {{ form_widget(form.image, {'attr': {'class': field_class}}) }}
-                {{ form_errors(form.image) }}
+            <p class="mt-3 text-xs leading-6 text-slate-500">世代は初登場した世代です。進化は進化の系統で判定します（メガシンカなどの一時的な変化は含みません）。</p>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {{ _self.range(form, 'height', field_class, label_class) }}
+                {{ _self.range(form, 'weight', field_class, label_class) }}
             </div>
-            <div class="flex gap-3 lg:pt-7">
-                <button type="submit" class="min-h-12 flex-1 rounded-xl bg-red-500 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 lg:flex-none">検索</button>
-                <a href="{{ path('search_pokemon') }}" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-base font-semibold text-slate-600 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">リセット</a>
+            <p class="mt-3 text-xs leading-6 text-slate-500">「以上」「以下」の片方だけでも指定できます。両方を入れると、その範囲で探します（境界の値も含みます）。</p>
+        </div>
+
+        {% set advanced_active = false %}
+        {% for key in ['id', 'hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed', 'total'] %}
+            {% if attribute(form, key ~ '_min').vars.value != '' or attribute(form, key ~ '_max').vars.value != '' or not attribute(form, key ~ '_max').vars.valid %}
+                {% set advanced_active = true %}
+            {% endif %}
+        {% endfor %}
+        <details class="mt-6 rounded-xl border border-slate-200 p-4" {% if advanced_active %}open{% endif %}>
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">詳しい条件：図鑑番号・種族値</summary>
+            <p class="mt-3 text-xs leading-6 text-slate-500">種族値はポケモンの種類ごとの基本の能力です。</p>
+            <div class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {% for key in ['id', 'hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed', 'total'] %}
+                    {{ _self.range(form, key, field_class, label_class) }}
+                {% endfor %}
             </div>
+        </details>
+
+        <div class="mt-6 flex gap-3 sm:justify-end">
+            <a href="{{ path('search_pokemon') }}" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-base font-semibold text-slate-600 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">リセット</a>
+            <button type="submit" class="min-h-12 flex-1 rounded-xl bg-red-500 px-10 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:flex-none">検索</button>
         </div>
         {{ form_end(form) }}
     </section>
 
-    {% if pokemon_cards is not empty %}
+    {% if result is not null and result.cards is not empty %}
         <section class="mt-10" aria-labelledby="results-title">
-            <div class="mb-5 flex items-center justify-between">
-                <h2 id="results-title" class="text-lg font-bold">検索結果 <span class="ml-2 text-sm font-normal text-slate-500">{{ pokemon_cards|length }}件</span></h2>
-                <span class="text-xs text-slate-500">図鑑番号順</span>
+            <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="results-title" class="text-lg font-bold">検索結果 <span class="ml-2 text-sm font-normal text-slate-500">{{ result.total }}匹が一致</span></h2>
+                <span class="text-xs text-slate-500">図鑑番号順・{{ result.page }} / {{ result.lastPage }} ページ</span>
             </div>
             <div class="grid grid-cols-1 gap-4 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-                {% for pokemon in pokemon_cards %}
+                {% for pokemon in result.cards %}
                     <article class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                         <p class="text-xs font-medium tabular-nums text-slate-400">No. {{ '%04d'|format(pokemon.id) }}</p>
                         <div class="my-3 flex aspect-square items-center justify-center rounded-xl bg-slate-50 p-3">
@@ -63,11 +119,29 @@
                     </article>
                 {% endfor %}
             </div>
+
+            {% if result.lastPage > 1 %}
+                {% set query = app.request.query.all %}
+                {% set link_class = 'inline-flex min-h-12 min-w-24 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50' %}
+                <nav class="mt-8 flex items-center justify-between gap-3" aria-label="ページ">
+                    {% if result.page > 1 %}
+                        <a href="{{ path('search_pokemon', query|merge({page: result.page - 1})) }}" rel="prev" class="{{ link_class }}">← 前へ</a>
+                    {% else %}
+                        <span></span>
+                    {% endif %}
+                    <span class="text-sm tabular-nums text-slate-500">{{ result.page }} / {{ result.lastPage }}</span>
+                    {% if result.page < result.lastPage %}
+                        <a href="{{ path('search_pokemon', query|merge({page: result.page + 1})) }}" rel="next" class="{{ link_class }}">次へ →</a>
+                    {% else %}
+                        <span></span>
+                    {% endif %}
+                </nav>
+            {% endif %}
         </section>
     {% else %}
-        <section class="mt-8 rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
+        <section id="search-guide" class="mt-8 rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
             <h2 class="font-bold text-slate-600">{{ form.vars.submitted ? '検索条件を変えて、もう一度。' : 'どんなポケモンに出会えるかな？' }}</h2>
-            <p class="mt-3 text-sm leading-7 text-slate-500">{{ form.vars.submitted ? '英語名やタイプを確認して検索してください。' : '条件を選んで「検索」を押すと、最大10匹のポケモンを表示します。' }}</p>
+            <p class="mt-3 text-sm leading-7 text-slate-500">{{ form.vars.submitted ? '条件を減らすか、範囲を広げて検索してください。' : '覚えている特徴を選んで「検索」を押すと、全ポケモンから一致したものを表示します。' }}</p>
         </section>
     {% endif %}
 {% endblock %}

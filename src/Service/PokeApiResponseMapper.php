@@ -4,69 +4,150 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
 use App\DTO\PokeAPI\PokemonSprites;
 use App\DTO\PokeAPI\PokemonType;
+use App\Enum\EvolutionStage;
 use App\Exception\PokeApiException;
 
-/** PokeAPI のレスポンスを検証し、アプリで使用する DTO に変換する。 */
+/**
+ * PokeAPI の GraphQL のレスポンスを、型を確かめながらアプリで使う DTO に変換する。
+ */
 class PokeApiResponseMapper
 {
     /**
-     * @param array<mixed> $json
+     * GraphQL の errors があれば、data が一部あっても失敗として扱う。
+     * 画像は、ないものを null にする。それ以外の項目が想定どおりでなければ PokeApiException を投げる。
      *
-     * @return list<int>
+     * @return list<Pokemon>
+     *
+     * @throws PokeApiException
      */
-    public function toPokemonIds(array $json): array
+    public function toPokemonList(mixed $json): array
     {
-        $ids = [];
-        foreach ($this->requireArray($json['pokemon'] ?? null, 'pokemon') as $entry) {
-            $entry = $this->requireArray($entry, 'pokemon の要素');
-            $pokemon = $this->requireArray($entry['pokemon'] ?? null, 'pokemon.pokemon');
-            $url = $this->requireString($pokemon['url'] ?? null, 'pokemon.pokemon.url');
-            if (preg_match('#/pokemon/(\d+)/?\z#', $url, $matches) !== 1) {
-                throw $this->unexpectedResponse('pokemon.pokemon.url');
-            }
-
-            $ids[] = (int) $matches[1];
+        $json = $this->requireArray($json, 'レスポンス');
+        if (array_key_exists('errors', $json)) {
+            throw new PokeApiException('PokeAPI がエラーを返しました：' . $this->firstErrorMessage($json['errors']));
         }
 
-        return $ids;
+        $data = $this->requireArray($json['data'] ?? null, 'data');
+        $rows = [];
+        foreach ($this->requireArray($data['pokemon'] ?? null, 'pokemon') as $row) {
+            $rows[] = $this->requireArray($row, 'pokemon の要素');
+        }
+
+        // 進化の段階は「進化前がいるか」と「このポケモンから進化する種がいるか」で決まる
+        $speciesWithNext = [];
+        foreach ($rows as $row) {
+            $from = $this->species($row)['evolves_from_species_id'] ?? null;
+            if ($from !== null) {
+                $speciesWithNext[$this->requireInt($from, 'pokemonspecy.evolves_from_species_id')] = true;
+            }
+        }
+
+        return array_map(fn (array $row) => $this->toPokemon($row, $speciesWithNext), $rows);
     }
 
     /**
-     * レスポンスの JSON の形を確かめながら Pokemon に変換する。
-     * id・名前・タイプが想定どおりでなければ PokeApiException を投げる。画像は、ないものを null にする。
-     *
-     * @param array<mixed> $json
+     * @param array<mixed>     $row
+     * @param array<int, true> $speciesWithNext
      */
-    public function toPokemon(array $json): Pokemon
+    private function toPokemon(array $row, array $speciesWithNext): Pokemon
+    {
+        $species = $this->species($row);
+        $speciesId = $this->requireInt($species['id'] ?? null, 'pokemonspecy.id');
+        $hasPrevious = ($species['evolves_from_species_id'] ?? null) !== null;
+        $hasNext = isset($speciesWithNext[$speciesId]);
+
+        return new Pokemon(
+            $this->requireInt($row['id'] ?? null, 'id'),
+            $this->requireString($row['name'] ?? null, 'name'),
+            $this->types($row),
+            $this->sprites($row),
+            $this->requireInt($row['height'] ?? null, 'height'),
+            $this->requireInt($row['weight'] ?? null, 'weight'),
+            $this->stats($row),
+            $this->requireInt($species['generation_id'] ?? null, 'pokemonspecy.generation_id'),
+            $this->requireBool($species['is_legendary'] ?? null, 'pokemonspecy.is_legendary'),
+            $this->requireBool($species['is_mythical'] ?? null, 'pokemonspecy.is_mythical'),
+            match (true) {
+                !$hasPrevious && !$hasNext => EvolutionStage::進化しない,
+                !$hasPrevious => EvolutionStage::進化前,
+                $hasNext => EvolutionStage::中間,
+                default => EvolutionStage::最終,
+            },
+        );
+    }
+
+    /**
+     * @param array<mixed> $row
+     *
+     * @return array<mixed>
+     */
+    private function species(array $row): array
+    {
+        return $this->requireArray($row['pokemonspecy'] ?? null, 'pokemonspecy');
+    }
+
+    /**
+     * @param array<mixed> $row
+     *
+     * @return list<PokemonType>
+     */
+    private function types(array $row): array
     {
         $types = [];
-        foreach ($this->requireArray($json['types'] ?? null, 'types') as $type) {
-            $type = $this->requireArray($type, 'types の要素');
-            $namedType = $this->requireArray($type['type'] ?? null, 'types.type');
+        foreach ($this->requireArray($row['pokemontypes'] ?? null, 'pokemontypes') as $type) {
+            $type = $this->requireArray($type, 'pokemontypes の要素');
             $types[] = new PokemonType(
-                $this->requireInt($type['slot'] ?? null, 'types.slot'),
-                new NamedAPIResource(
-                    $this->requireString($namedType['name'] ?? null, 'types.type.name'),
-                    $this->requireString($namedType['url'] ?? null, 'types.type.url'),
-                ),
+                $this->requireInt($type['slot'] ?? null, 'pokemontypes.slot'),
+                $this->requireString($this->requireArray($type['type'] ?? null, 'pokemontypes.type')['name'] ?? null, 'pokemontypes.type.name'),
             );
         }
 
-        return new Pokemon(
-            $this->requireInt($json['id'] ?? null, 'id'),
-            $this->requireString($json['name'] ?? null, 'name'),
-            $types,
-            new PokemonSprites(
-                $this->findString($json, 'sprites', 'front_default'),
-                $this->findString($json, 'sprites', 'other', 'dream_world', 'front_default'),
-                $this->findString($json, 'sprites', 'other', 'home', 'front_default'),
-                $this->findString($json, 'sprites', 'other', 'official-artwork', 'front_default'),
-            ),
+        return $types;
+    }
+
+    /**
+     * @param array<mixed> $row
+     *
+     * @return array<string, int>
+     */
+    private function stats(array $row): array
+    {
+        $stats = [];
+        foreach ($this->requireArray($row['pokemonstats'] ?? null, 'pokemonstats') as $stat) {
+            $stat = $this->requireArray($stat, 'pokemonstats の要素');
+            $name = $this->requireString($this->requireArray($stat['stat'] ?? null, 'pokemonstats.stat')['name'] ?? null, 'pokemonstats.stat.name');
+            $stats[$name] = $this->requireInt($stat['base_stat'] ?? null, 'pokemonstats.base_stat');
+        }
+
+        return $stats;
+    }
+
+    /**
+     * @param array<mixed> $row
+     */
+    private function sprites(array $row): PokemonSprites
+    {
+        $sprites = $this->requireArray($row['pokemonsprites'] ?? null, 'pokemonsprites');
+        $first = $sprites[0] ?? [];
+        $first = is_array($first) ? $first : [];
+
+        return new PokemonSprites(
+            $this->optionalString($first['front_default'] ?? null),
+            $this->optionalString($first['dream_world'] ?? null),
+            $this->optionalString($first['home'] ?? null),
+            $this->optionalString($first['official_artwork'] ?? null),
         );
+    }
+
+    private function firstErrorMessage(mixed $errors): string
+    {
+        $first = is_array($errors) ? ($errors[0] ?? null) : null;
+        $message = is_array($first) ? ($first['message'] ?? null) : null;
+
+        return is_string($message) ? $message : '内容不明';
     }
 
     /**
@@ -99,22 +180,17 @@ class PokeApiResponseMapper
         return $value;
     }
 
-    /**
-     * 入れ子の配列をキーの順にたどり、文字列があれば返す。途中のキーがない、または文字列でなければ null を返す。
-     *
-     * @param array<mixed> $data
-     */
-    private function findString(array $data, string ...$keys): ?string
+    private function requireBool(mixed $value, string $label): bool
     {
-        $value = $data;
-        foreach ($keys as $key) {
-            if (!is_array($value) || !array_key_exists($key, $value)) {
-                return null;
-            }
-
-            $value = $value[$key];
+        if (!is_bool($value)) {
+            throw $this->unexpectedResponse($label);
         }
 
+        return $value;
+    }
+
+    private function optionalString(mixed $value): ?string
+    {
         return is_string($value) ? $value : null;
     }
 

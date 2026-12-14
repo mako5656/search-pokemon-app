@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
-use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
 use App\DTO\PokeAPI\PokemonSprites;
-use App\DTO\PokeAPI\PokemonType;
-use App\Enum\PokemonTypeEnum;
 use App\Exception\PokeApiException;
 use App\Service\PokeApiClient;
+use App\Tests\Support\PokemonFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Prophecy\Argument;
 use Prophecy\PhpUnit\ProphecyTrait;
 use Prophecy\Prophecy\ObjectProphecy;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -45,20 +42,21 @@ class SearchPokemonControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertCount(1, $crawler->filter('form[method="get"]'));
-        $this->assertSelectorTextContains('main h2', 'どんなポケモンに出会えるかな？');
+        $this->assertSelectorTextContains('#search-guide h2', 'どんなポケモンに出会えるかな？');
+        $this->assertSelectorNotExists('input[name="page"]');
         $this->assertSelectorExists('link[rel="stylesheet"][href^="/assets/styles/app-"]');
         $this->assertSelectorNotExists('script[src*="cdn.tailwindcss.com"]');
     }
 
     public function test_名前で検索すると画像とタイプを表示する(): void
     {
-        $this->pokeApi->fetchPokemonName('charizard')->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $crawler = $this->search('charizard');
+        $crawler = $this->search(['name' => 'charizard', 'image' => 'Official-Artwork']);
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorTextContains('body', 'ポケモンが見つかりました！');
-        $this->assertSelectorTextContains('article h3', 'charizard');
+        $this->assertSelectorTextContains('#results-title', '1匹が一致');
         $this->assertSame(
             'https://example.com/charizard-artwork.png',
             $crawler->filter('img[alt="charizardの画像"]')->attr('src'),
@@ -70,22 +68,24 @@ class SearchPokemonControllerTest extends WebTestCase
 
     public function test_見つからなければメッセージを表示する(): void
     {
-        $this->pokeApi->fetchPokemonName('notapokemon')->willReturn(null);
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $this->search('notapokemon');
+        $this->search(['name' => 'notapokemon']);
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorTextContains('body', 'ポケモンが見つかりませんでした。');
+        $this->assertSelectorNotExists('article');
     }
 
     public function test_PokeAPIから取得できなければメッセージを表示する(): void
     {
-        $this->pokeApi->fetchPokemonName('charizard')->willThrow(new PokeApiException('timeout'));
+        $this->pokeApi->fetchAllPokemon()->willThrow(new PokeApiException('timeout'));
 
-        $this->search('charizard');
+        $this->search(['name' => 'charizard']);
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorTextContains('body', 'PokeAPI からデータを取得できませんでした。');
+        $this->assertSelectorNotExists('article');
     }
 
     public function test_初めて開いたときはPokeAPIを呼ばない(): void
@@ -93,68 +93,84 @@ class SearchPokemonControllerTest extends WebTestCase
         $this->client->request('GET', '/search_pokemon?utm_source=share');
 
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('main h2', 'どんなポケモンに出会えるかな？');
-        $this->pokeApi->fetchPokemonName(Argument::any())->shouldNotHaveBeenCalled();
-        $this->pokeApi->fetchPokemonId(Argument::any())->shouldNotHaveBeenCalled();
-        $this->pokeApi->fetchPokemonIdsByType(Argument::any())->shouldNotHaveBeenCalled();
+        $this->assertSelectorTextContains('#search-guide h2', 'どんなポケモンに出会えるかな？');
+        $this->pokeApi->fetchAllPokemon()->shouldNotHaveBeenCalled();
     }
 
-    public function test_検索すると条件がURLに載りCSRFトークンは載らない(): void
+    public function test_検索すると条件がURLに載りCSRFトークンとページ番号は載らない(): void
     {
-        $this->pokeApi->fetchPokemonName('charizard')->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $this->search('charizard');
+        $this->search(['name' => 'charizard', 'height_min' => '1.5']);
 
         $query = $this->client->getRequest()->query->all();
-        $this->assertSame(['name' => 'charizard', 'type' => '', 'image' => 'Official-Artwork'], $query);
+        $this->assertSame('charizard', $query['name'] ?? null);
+        $this->assertSame('1.5', $query['height_min'] ?? null);
+        $this->assertArrayNotHasKey('page', $query);
+        $this->assertArrayNotHasKey('_token', $query);
     }
 
     public function test_URLを直接開くと入力欄と結果を再現する(): void
     {
-        $this->pokeApi->fetchPokemonName('charizard')->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $crawler = $this->client->request('GET', '/search_pokemon?name=charizard&type=fire&image=Official-Artwork');
+        $crawler = $this->client->request('GET', '/search_pokemon?type=fire&type2=flying&type_mode=all&height_min=1&weight_max=100&image=Official-Artwork');
 
         $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('article h3', 'charizard');
-        $this->assertInputValueSame('name', 'charizard');
+        $this->assertSame(['charizard'], $crawler->filter('article h3')->each(static fn (Crawler $name) => $name->text()));
         $this->assertSame('fire', $crawler->filter('select[name="type"] option[selected]')->attr('value'));
+        $this->assertSame('flying', $crawler->filter('select[name="type2"] option[selected]')->attr('value'));
+        $this->assertInputValueSame('height_min', '1');
+        $this->assertInputValueSame('weight_max', '100');
         $this->assertSame('Official-Artwork', $crawler->filter('select[name="image"] option[selected]')->attr('value'));
     }
 
     public function test_画像の指定がないURLはデフォルトの画像で表示する(): void
     {
-        $this->pokeApi->fetchPokemonIdsByType(PokemonTypeEnum::ほのお)->willReturn([6]);
-        $this->pokeApi->fetchPokemonId(6)->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $crawler = $this->client->request('GET', '/search_pokemon?type=fire');
+        $crawler = $this->client->request('GET', '/search_pokemon?name=charizard');
 
-        $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('article h3', 'charizard');
         $this->assertSelectorTextContains('article', '画像なし');
         $this->assertSame('Front-Default', $crawler->filter('select[name="image"] option[selected]')->attr('value'));
     }
 
-    public function test_条件を指定せずに検索できる(): void
+    public function test_ページ移動のリンクは検索条件を引き継ぐ(): void
     {
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
 
-        $this->search('');
+        $crawler = $this->client->request('GET', '/search_pokemon?type=normal&image=Home');
+        $this->assertSelectorTextContains('#results-title', '45匹が一致');
+        $this->assertCount(20, $crawler->filter('article'));
 
-        $this->assertResponseIsSuccessful();
-        $this->assertSelectorTextContains('body', 'ポケモンが見つかりました！');
-        $this->pokeApi->fetchPokemonId(Argument::type('int'))->shouldHaveBeenCalledTimes(10);
+        $this->client->clickLink('次へ →');
+
+        $query = $this->client->getRequest()->query->all();
+        $this->assertSame(['type' => 'normal', 'image' => 'Home', 'page' => '2'], $query);
+        $this->assertSelectorTextContains('nav[aria-label="ページ"]', '2 / 3');
+        $this->assertSelectorTextContains('article h3', 'pokemon21');
+    }
+
+    public function test_ページを移動してから条件を変えて検索すると1ページ目に戻る(): void
+    {
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
+        $this->client->request('GET', '/search_pokemon?type=normal&page=3');
+
+        $this->client->submitForm('検索', ['id_max' => '130'], 'GET');
+
+        $this->assertArrayNotHasKey('page', $this->client->getRequest()->query->all());
+        $this->assertSelectorTextContains('nav[aria-label="ページ"]', '1 / 2');
     }
 
     public function test_リセットは検索条件のないURLに戻る(): void
     {
-        $this->pokeApi->fetchPokemonName('charizard')->willReturn(self::charizard());
+        $this->pokeApi->fetchAllPokemon()->willReturn(self::pokedex());
         $this->client->request('GET', '/search_pokemon?name=charizard&image=Home');
 
         $this->client->clickLink('リセット');
 
         $this->assertSame('', $this->client->getRequest()->getQueryString() ?? '');
-        $this->assertSelectorTextContains('main h2', 'どんなポケモンに出会えるかな？');
+        $this->assertSelectorTextContains('#search-guide h2', 'どんなポケモンに出会えるかな？');
     }
 
     /**
@@ -166,6 +182,9 @@ class SearchPokemonControllerTest extends WebTestCase
         yield '選択肢にない画像' => ['name=pikachu&image=Back'];
         yield '名前が配列' => ['name[]=pikachu'];
         yield 'タイプが配列' => ['type[a]=fire'];
+        yield '負の数' => ['height_min=-1'];
+        yield '下限が上限より大きい' => ['total_min=600&total_max=500'];
+        yield 'ページが0' => ['type=fire&page=0'];
     }
 
     #[DataProvider('invalidQueries')]
@@ -175,31 +194,38 @@ class SearchPokemonControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorNotExists('article');
-        $this->pokeApi->fetchPokemonName(Argument::any())->shouldNotHaveBeenCalled();
-        $this->pokeApi->fetchPokemonId(Argument::any())->shouldNotHaveBeenCalled();
-        $this->pokeApi->fetchPokemonIdsByType(Argument::any())->shouldNotHaveBeenCalled();
+        $this->pokeApi->fetchAllPokemon()->shouldNotHaveBeenCalled();
     }
 
-    private function search(string $name): Crawler
+    /**
+     * @param array<string, string> $fields
+     */
+    private function search(array $fields): Crawler
     {
         $this->client->request('GET', '/search_pokemon');
 
-        return $this->client->submitForm('検索', [
-            'name' => $name,
-            'image' => 'Official-Artwork',
-        ], 'GET');
+        return $this->client->submitForm('検索', $fields, 'GET');
     }
 
-    private static function charizard(): Pokemon
+    /**
+     * charizard（ほのお・ひこう、1.7m・90.5kg）と、ノーマルタイプのポケモン 45 匹。
+     *
+     * @return list<Pokemon>
+     */
+    private static function pokedex(): array
     {
-        return new Pokemon(
-            6,
-            'charizard',
-            [
-                new PokemonType(1, new NamedAPIResource('fire', 'https://pokeapi.co/api/v2/type/10/')),
-                new PokemonType(2, new NamedAPIResource('flying', 'https://pokeapi.co/api/v2/type/3/')),
-            ],
-            new PokemonSprites(null, null, null, 'https://example.com/charizard-artwork.png'),
-        );
+        $pokemon = [PokemonFixture::create(
+            id: 6,
+            name: 'charizard',
+            types: ['fire', 'flying'],
+            sprites: new PokemonSprites(null, null, null, 'https://example.com/charizard-artwork.png'),
+            heightDecimetres: 17,
+            weightHectograms: 905,
+        )];
+        foreach (range(1, 45) as $number) {
+            $pokemon[] = PokemonFixture::create(id: 100 + $number, name: 'pokemon' . $number, types: ['normal']);
+        }
+
+        return $pokemon;
     }
 }
