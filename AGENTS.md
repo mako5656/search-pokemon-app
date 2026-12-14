@@ -1,0 +1,42 @@
+# AGENTS.md
+
+## 技術構成
+
+- PHP 8.3 / Symfony 7.2 / Twig。画面のスタイルは TailwindCSS（CDN から読み込み）。DB は使わない。アプリはリポジトリ直下に置く。
+- ポケモンのデータは [PokeAPI](https://pokeapi.co/) から取得する。呼び出しには Guzzle と、OpenAPI Generator で作った SDK（`mako5656/openapi-generator-php-pokeapi`）を使う。
+- テストは PHPUnit と Prophecy、整形は PHP CS Fixer（`.php-cs-fixer.dist.php`、PSR-2）を使う。
+- 依存管理は Composer に統一する。別の言語で書く補助ツールは、置き場所と依存を分ける。
+- アプリは【要入力：起動コマンド。例：`symfony server:start`・`php -S 127.0.0.1:8000 -t public`】で起動し、`/search_pokemon` を開く。
+- 本番環境は【要入力：未定なら「リリース直前に決める」】。
+
+## 開発ルール
+
+- `.editorconfig`に従い、UTF-8・LF・スペース4個・末尾改行を使用する。Markdownの改行用末尾スペースは保持する。
+- 関数・メソッドの間とガード節の後は1行空ける。セミコロンで複数の処理を1行に詰めない。
+
+- PHP ファイルは`declare(strict_types=1);`で始める。ルートはコントローラーの属性で定義する。
+- `.env.local`・`.env.*.local`、認証情報、実データ、依存ライブラリ（`vendor/`）、キャッシュとログ（`var/`）はコミットしない。`.env`と`.env.test`は Symfony の慣習どおりコミットするので、秘密の値は`.env.local`に書く。
+- テストから PokeAPI を呼び出さない。PokeAPI を使うクラスは Prophecy でモックする。動作確認で PokeAPI を何度も呼ぶときは、回数を絞る。
+- 仕様・構成を決めたら`docs/`の該当資料を更新し、判断の理由は ADR に記録する（[資料の置き方](docs/README.md#資料の置き方)）。
+- 仕様・設計・参考資料は構成整理だけで削除しない。実行手順が変わった場合は資料と索引のリンクを更新する。
+- 画面を変更したら、PC・スマホの表示をブラウザーで確認する。
+
+## 検証
+
+- 変更後は`composer cs`（整形の確認）と`composer test`（PHPUnit）を実行する。設定やテンプレートを変えたら`php bin/console lint:container`・`php bin/console lint:twig templates`も実行する。
+- 安全な自動整形は`composer cs-fix`。Lint のルールを一括で外して指摘を回避しない。
+- CI（GitHub Actions、`.github/workflows/ci.yml`）は push とプルリクエストで PHPUnit を実行する。プルリクエストを作る前に、ローカルでも同じ検証を通す。
+- 依存ライブラリの更新は Dependabot が毎週月曜にプルリクエストを作る。
+
+## Issue
+
+- 作業と未決定の論点は GitHub の Issue で管理する。ラベルは種類（実装・仕様・不具合・調査）・状態（要判断・作業中・着手可・レビュー待ち）・担当（Claude・Codex・ユーザー）・優先度（P1：公開に必須、P2：公開後すぐ、P3：余裕があるとき）を付ける。
+- 本文は背景・決定（日付）・作業のチェックリスト・状態で書く。決定した内容は日付付きで Issue に残し、判断の理由は ADR に記録して Issue からリンクする。
+- 着手したら`状態:作業中`、プルリクエストを作ったら`状態:レビュー待ち`にする。
+- `担当:Codex`の Issue は、仕様・完成の条件・触る場所を本文に書き、Codex が質問せずに作業できる状態にしてから渡す。Codex の変更は Claude が確認する。
+
+## ブランチとプルリクエスト
+
+- `main`へ直接プッシュしない。作業は`main`から切ったブランチで行い、プルリクエストでマージする。
+- コミットメッセージ・ブランチ名・プルリクエストのタイトルは[コミットメッセージ・ブランチ名の書き方](docs/開発ルール/コミットメッセージの書き方.md)に従う。
+- 本文には変更の目的・内容・確認したこと・関連する Issue（`Closes #番号`）を書く。

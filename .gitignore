@@ -23,3 +23,17 @@
 .phpunit.result.cache
 /phpunit.xml
 ###< symfony/phpunit-bridge ###
+
+###> project-kit ###
+.DS_Store
+
+# エディター・AIエージェントの個人設定
+/.idea/
+/.vscode/
+/.codex/
+/CLAUDE.local.md
+/.claude/CLAUDE.local.md
+/.claude/settings.local.json
+/.claude/worktrees/
+/.claude/sessions/
+###< project-kit ###
