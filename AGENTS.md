@@ -2,7 +2,7 @@
 
 ## 技術構成
 
-- PHP 8.3 / Symfony 7.2 / Twig。画面のスタイルは TailwindCSS（CDN から読み込み）。DB は使わない。アプリはリポジトリ直下に置く。
+- PHP 8.5 / Symfony 8.2 / Twig。画面のスタイルは TailwindCSS（CDN から読み込み）。DB は使わない。アプリはリポジトリ直下に置く。
 - ポケモンのデータは [PokeAPI](https://pokeapi.co/) から取得する。呼び出しには Guzzle と、OpenAPI Generator で作った SDK（`mako5656/openapi-generator-php-pokeapi`）を使う。
 - テストは PHPUnit と Prophecy、整形は PHP CS Fixer（`.php-cs-fixer.dist.php`、PSR-2）を使う。
 - 依存管理は Composer に統一する。別の言語で書く補助ツールは、置き場所と依存を分ける。
