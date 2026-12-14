@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\UseCase;
 
+use App\DTO\PokeAPI\NamedAPIResource;
 use App\DTO\PokeAPI\Pokemon;
+use App\DTO\PokeAPI\PokemonSprites;
+use App\DTO\PokeAPI\PokemonType;
 use App\Enum\PokemonImageEnum;
 use App\Enum\PokemonTypeEnum;
 use App\Service\Filter\Filter;
@@ -63,7 +66,7 @@ class SearchPokemonUseCaseTest extends TestCase
     public function test_名前がなければ図鑑番号順に10件を返す(): void
     {
         $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemon($args[0], 'pokemon' . $args[0], 'normal')
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => 'normal')
         );
 
         $result = $this->useCase()->execute($this->input(null));
@@ -75,7 +78,7 @@ class SearchPokemonUseCaseTest extends TestCase
     public function test_名前がなくタイプを指定すると一致するポケモンだけを集める(): void
     {
         $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => self::pokemon($args[0], 'pokemon' . $args[0], $args[0] % 2 === 0 ? 'fire' : 'water')
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id % 2 === 0 ? 'fire' : 'water')
         );
 
         $result = $this->useCase()->execute($this->input(null, PokemonTypeEnum::ほのお));
@@ -86,7 +89,7 @@ class SearchPokemonUseCaseTest extends TestCase
     public function test_ポケモンが取得できなくなったら集めるのをやめる(): void
     {
         $this->pokeApi->fetchPokemonId(Argument::type('int'))->will(
-            static fn (array $args) => $args[0] <= 3 ? self::pokemon($args[0], 'pokemon' . $args[0], 'normal') : null
+            static fn (array $args) => self::pokemonWithId($args, static fn (int $id) => $id <= 3 ? 'normal' : null)
         );
 
         $result = $this->useCase()->execute($this->input(null));
@@ -109,20 +112,28 @@ class SearchPokemonUseCaseTest extends TestCase
         return new SearchPokemonInput($name, $type, PokemonImageEnum::デフォルト);
     }
 
+    /**
+     * fetchPokemonId() に渡された図鑑番号のポケモンを作る。$typeOf が null を返したら、ポケモンが存在しないものとする。
+     *
+     * @param array<mixed> $args
+     * @param callable(int): ?string $typeOf
+     */
+    private static function pokemonWithId(array $args, callable $typeOf): ?Pokemon
+    {
+        $id = $args[0] ?? null;
+        self::assertIsInt($id);
+        $type = $typeOf($id);
+
+        return $type === null ? null : self::pokemon($id, 'pokemon' . $id, $type);
+    }
+
     private static function pokemon(int $id, string $name, string $type): Pokemon
     {
-        return (new Pokemon())
-            ->setId($id)
-            ->setName($name)
-            ->setSprites(['front_default' => 'https://example.com/' . $id . '.png'])
-            ->setTypes([
-                [
-                    'slot' => 1,
-                    'type' => [
-                        'name' => $type,
-                        'url' => 'https://pokeapi.co/api/v2/type/1/',
-                    ],
-                ],
-            ]);
+        return new Pokemon(
+            $id,
+            $name,
+            [new PokemonType(1, new NamedAPIResource($type, 'https://pokeapi.co/api/v2/type/' . $type . '/'))],
+            new PokemonSprites('https://example.com/' . $id . '.png', null, null, null),
+        );
     }
 }

@@ -20,3 +20,6 @@ jobs:
 
             - name: Run PHPUnit tests
               run: php vendor/bin/phpunit
+
+            - name: Run PHPStan
+              run: composer phpstan -- --no-progress

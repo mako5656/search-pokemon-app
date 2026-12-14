@@ -14,36 +14,44 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
+/**
+ * @phpstan-type HistoryEntry array{request: RequestInterface, response: ResponseInterface|null, error: mixed, options: array<mixed>}
+ */
 class PokeAPITest extends TestCase
 {
-    /** @var list<array{request: \Psr\Http\Message\RequestInterface}> */
-    private array $history = [];
+    /**
+     * Guzzle が送ったリクエストの記録（Middleware::history() が書き込む）
+     *
+     * @var array<HistoryEntry>|\ArrayAccess<int, HistoryEntry>
+     */
+    private array|\ArrayAccess $history = [];
 
     public function test_名前で取得するとポケモンを返す(): void
     {
         $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('pikachu');
 
         $this->assertNotNull($pokemon);
-        $this->assertSame(25, $pokemon->getId());
-        $this->assertSame('pikachu', $pokemon->getName());
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/pikachu', (string) $this->history[0]['request']->getUri());
+        $this->assertSame(25, $pokemon->id);
+        $this->assertSame('pikachu', $pokemon->name);
+        $this->assertSame('https://pokeapi.co/api/v2/pokemon/pikachu', $this->firstRequestUri());
     }
 
     public function test_番号で取得するとポケモンを返す(): void
     {
         $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonId(25);
 
-        $this->assertSame(25, $pokemon?->getId());
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/25', (string) $this->history[0]['request']->getUri());
+        $this->assertSame(25, $pokemon?->id);
+        $this->assertSame('https://pokeapi.co/api/v2/pokemon/25', $this->firstRequestUri());
     }
 
     public function test_ハイフンを含む名前で取得できる(): void
     {
         $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('mr-mime');
 
-        $this->assertSame('https://pokeapi.co/api/v2/pokemon/mr-mime', (string) $this->history[0]['request']->getUri());
+        $this->assertSame('https://pokeapi.co/api/v2/pokemon/mr-mime', $this->firstRequestUri());
     }
 
     public function test_英数字とハイフン以外を含む名前はAPIを呼ばずにnullを返す(): void
@@ -54,6 +62,47 @@ class PokeAPITest extends TestCase
         $this->assertNull($pokeApi->fetchPokemonName('pika chu'));
         $this->assertNull($pokeApi->fetchPokemonName('ピカチュウ'));
         $this->assertSame([], $this->history);
+    }
+
+    public function test_タイプと画像を読み取る(): void
+    {
+        $pokemon = $this->pokeApi(new Response(200, [], $this->pokemonJson()))->fetchPokemonName('pikachu');
+
+        $this->assertNotNull($pokemon);
+        $this->assertCount(1, $pokemon->types);
+        $this->assertSame(1, $pokemon->types[0]->slot);
+        $this->assertSame('electric', $pokemon->types[0]->type->name);
+        $this->assertSame('https://example.com/front_default.png', $pokemon->sprites->frontDefault);
+        $this->assertSame('https://example.com/dream_world.svg', $pokemon->sprites->dreamWorld);
+        $this->assertSame('https://example.com/home.png', $pokemon->sprites->home);
+        $this->assertNull($pokemon->sprites->officialArtwork);
+    }
+
+    public function test_画像の項目がなければnullにする(): void
+    {
+        $json = $this->pokemonJson(['sprites' => ['front_default' => null]]);
+        $pokemon = $this->pokeApi(new Response(200, [], $json))->fetchPokemonName('pikachu');
+
+        $this->assertNotNull($pokemon);
+        $this->assertNull($pokemon->sprites->frontDefault);
+        $this->assertNull($pokemon->sprites->dreamWorld);
+    }
+
+    public function test_idが数値でなければ例外を投げる(): void
+    {
+        $this->expectException(PokeApiException::class);
+        $this->expectExceptionMessage('id が想定した形ではありません');
+
+        $this->pokeApi(new Response(200, [], $this->pokemonJson(['id' => '25'])))->fetchPokemonName('pikachu');
+    }
+
+    public function test_タイプの形が違えば例外を投げる(): void
+    {
+        $this->expectException(PokeApiException::class);
+        $this->expectExceptionMessage('types.type.name が想定した形ではありません');
+
+        $json = $this->pokemonJson(['types' => [['slot' => 1, 'type' => ['url' => 'https://pokeapi.co/api/v2/type/13/']]]]);
+        $this->pokeApi(new Response(200, [], $json))->fetchPokemonName('pikachu');
     }
 
     public function test_404ならnullを返す(): void
@@ -85,6 +134,14 @@ class PokeAPITest extends TestCase
         $this->pokeApi(new Response(200, [], '<html>'))->fetchPokemonName('pikachu');
     }
 
+    private function firstRequestUri(): string
+    {
+        $entry = $this->history[0] ?? null;
+        $this->assertNotNull($entry, 'リクエストが送られていません。');
+
+        return (string) $entry['request']->getUri();
+    }
+
     private function pokeApi(ResponseInterface|\Throwable $response): PokeAPI
     {
         $handlerStack = HandlerStack::create(new MockHandler([$response]));
@@ -96,27 +153,25 @@ class PokeAPITest extends TestCase
         ]));
     }
 
-    private function pokemonJson(): string
+    /**
+     * @param array<string, mixed> $overrides
+     */
+    private function pokemonJson(array $overrides = []): string
     {
-        return json_encode([
+        return json_encode(array_replace([
             'id' => 25,
             'name' => 'pikachu',
-            'base_experience' => 112,
-            'height' => 4,
-            'is_default' => true,
-            'order' => 35,
-            'weight' => 60,
-            'abilities' => [],
-            'forms' => [],
-            'game_indices' => [],
-            'held_items' => [],
-            'location_area_encounters' => 'https://pokeapi.co/api/v2/pokemon/25/encounters',
-            'moves' => [],
-            'past_types' => [],
-            'sprites' => ['front_default' => 'https://example.com/25.png'],
-            'species' => ['name' => 'pikachu', 'url' => 'https://pokeapi.co/api/v2/pokemon-species/25/'],
-            'stats' => [],
-            'types' => [['slot' => 1, 'type' => ['name' => 'electric', 'url' => 'https://pokeapi.co/api/v2/type/13/']]],
-        ], JSON_THROW_ON_ERROR);
+            'sprites' => [
+                'front_default' => 'https://example.com/front_default.png',
+                'other' => [
+                    'dream_world' => ['front_default' => 'https://example.com/dream_world.svg'],
+                    'home' => ['front_default' => 'https://example.com/home.png'],
+                    'official-artwork' => ['front_default' => null],
+                ],
+            ],
+            'types' => [
+                ['slot' => 1, 'type' => ['name' => 'electric', 'url' => 'https://pokeapi.co/api/v2/type/13/']],
+            ],
+        ], $overrides), JSON_THROW_ON_ERROR);
     }
 }
